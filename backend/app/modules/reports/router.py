@@ -1,0 +1,127 @@
+"""Basic reports for F1 (M3 monthly billing, lead funnel). Full M10 comes in F7."""
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import and_, case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.dates import month_bounds
+from app.core.db import get_session, utcnow
+from app.core.deps import Principal, require
+from app.modules.crm.models import Lead
+from app.modules.customers.models import Customer, Payment, Tariff
+
+router = APIRouter(prefix="/reports", tags=["reports"])
+
+
+def _by_currency(rows) -> dict[str, str]:
+    return {cur: str(round(total or 0, 2)) for cur, total in rows if cur}
+
+
+@router.get("/subscriptions")
+async def subscriptions_report(
+    month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$", description="YYYY-MM, default: joriy oy"),
+    _: Principal = Depends(require("reports.view")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    tz = ZoneInfo(get_settings().timezone)
+    if month:
+        year, mon = map(int, month.split("-"))
+    else:
+        now_local = utcnow().astimezone(tz)
+        year, mon = now_local.year, now_local.month
+    start, end = month_bounds(year, mon, tz)
+    live = Customer.archived_at.is_(None)
+
+    revenue = await session.execute(
+        select(Payment.currency, func.sum(Payment.amount))
+        .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end)
+        .group_by(Payment.currency)
+    )
+    payments_count = await session.scalar(
+        select(func.count()).select_from(Payment)
+        .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end)
+    )
+    mrr = await session.execute(
+        select(Tariff.currency, func.sum(Tariff.price / Tariff.months))
+        .join(Customer, Customer.tariff_id == Tariff.id)
+        .where(live, Customer.subscription_status == "active", Tariff.months > 0)
+        .group_by(Tariff.currency)
+    )
+    expected = await session.execute(
+        select(Tariff.currency, func.sum(Tariff.price))
+        .join(Customer, Customer.tariff_id == Tariff.id)
+        .where(live, Customer.subscription_status.in_(("trial", "active", "overdue")),
+               Customer.next_payment_at >= start, Customer.next_payment_at < end)
+        .group_by(Tariff.currency)
+    )
+    overdue_amount = await session.execute(
+        select(Tariff.currency, func.sum(Tariff.price))
+        .join(Customer, Customer.tariff_id == Tariff.id)
+        .where(live, Customer.subscription_status == "overdue")
+        .group_by(Tariff.currency)
+    )
+    by_status = dict(
+        (await session.execute(
+            select(Customer.subscription_status, func.count()).where(live).group_by(Customer.subscription_status)
+        )).all()
+    )
+    new_customers = await session.scalar(
+        select(func.count()).select_from(Customer).where(Customer.created_at >= start, Customer.created_at < end)
+    )
+    churned = await session.scalar(
+        select(func.count()).select_from(Customer).where(Customer.blocked_at >= start, Customer.blocked_at < end)
+    )
+    return {
+        "month": f"{year:04d}-{mon:02d}",
+        "revenue": _by_currency(revenue.all()),
+        "payments_count": payments_count or 0,
+        "mrr": _by_currency(mrr.all()),
+        "expected_payments": _by_currency(expected.all()),
+        "overdue_amount": _by_currency(overdue_amount.all()),
+        "customers_by_status": by_status,
+        "new_customers": new_customers or 0,
+        "churned_customers": churned or 0,
+    }
+
+
+@router.get("/leads")
+async def leads_report(
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    _: Principal = Depends(require("reports.view")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    conds = [Lead.archived_at.is_(None)]
+    if date_from:
+        conds.append(Lead.created_at >= date_from)
+    if date_to:
+        conds.append(Lead.created_at < date_to)
+    where = and_(*conds)
+
+    async def grouped(col):
+        rows = await session.execute(select(col, func.count()).where(where).group_by(col))
+        return {str(k) if k is not None else "": v for k, v in rows.all()}
+
+    total = await session.scalar(select(func.count()).select_from(Lead).where(where)) or 0
+    by_status = await grouped(Lead.status)
+    by_responsible = await session.execute(
+        select(
+            Lead.responsible_id,
+            func.count(),
+            func.sum(case((Lead.status == "won", 1), else_=0)),
+        ).where(where).group_by(Lead.responsible_id)
+    )
+    return {
+        "total": total,
+        "by_status": by_status,
+        "by_source": await grouped(Lead.source),
+        "by_region": await grouped(Lead.region),
+        "conversion_rate": round(by_status.get("won", 0) / total, 4) if total else 0,
+        "by_responsible": [
+            {"user_id": uid, "total": cnt, "won": int(won or 0)} for uid, cnt, won in by_responsible.all()
+        ],
+    }

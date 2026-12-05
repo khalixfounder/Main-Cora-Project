@@ -1,0 +1,177 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, EmailStr, Field
+
+from app.core.schemas import ORMModel
+
+CustomerStatus = Literal["new", "active", "suspended", "blocked"]
+SubscriptionStatus = Literal["trial", "active", "overdue", "blocked"]
+Provider = Literal["manual", "bitopay", "atmos"]
+
+
+# ------------------------------------------------------------------ tariffs
+
+
+class TariffIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    product: str | None = None
+    months: int = Field(default=1, ge=0, le=60)
+    price: Decimal = Field(default=Decimal(0), ge=0)
+    currency: str = Field(default="UZS", min_length=3, max_length=3)
+    is_trial: bool = False
+    trial_days: int | None = Field(default=None, ge=1, le=365)
+    is_active: bool = True
+    position: int = 0
+
+
+class TariffUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    product: str | None = None
+    months: int | None = Field(default=None, ge=0, le=60)
+    price: Decimal | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    is_trial: bool | None = None
+    trial_days: int | None = Field(default=None, ge=1, le=365)
+    is_active: bool | None = None
+    position: int | None = None
+
+
+class TariffOut(ORMModel):
+    id: int
+    name: str
+    product: str | None
+    months: int
+    price: Decimal
+    currency: str
+    is_trial: bool
+    trial_days: int | None
+    is_active: bool
+    position: int
+
+
+# ---------------------------------------------------------------- customers
+
+
+class CustomerBase(BaseModel):
+    owner_name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=32)
+    email: EmailStr | None = None
+    region: str | None = Field(default=None, max_length=80)
+    address: str | None = Field(default=None, max_length=300)
+    business_type: str | None = Field(default=None, max_length=80)
+    product: str | None = Field(default=None, max_length=32)
+    tariff_id: int | None = None
+    attached_partner_id: int | None = None
+    attached_until: datetime | None = None
+    notes: str | None = None
+    tg_id: int | None = None
+    bito_id: str | None = Field(default=None, max_length=64)
+    amo_id: int | None = None
+    extra: dict | None = None
+
+
+class CustomerCreate(CustomerBase):
+    business_name: str = Field(min_length=1, max_length=200)
+    attached_user_id: int | None = Field(default=None, description="Bo'sh bo'lsa, yaratgan xodim")
+    status: CustomerStatus = "new"
+    # Set both for a customer who already pays (e.g. moved from another system);
+    # otherwise the customer starts a free trial.
+    next_payment_at: datetime | None = None
+    subscription_status: SubscriptionStatus | None = None
+
+
+class CustomerUpdate(CustomerBase):
+    business_name: str | None = Field(default=None, min_length=1, max_length=200)
+    attached_user_id: int | None = None
+    status: CustomerStatus | None = None
+    subscription_status: SubscriptionStatus | None = None
+    next_payment_at: datetime | None = None
+
+
+class CustomerOut(ORMModel):
+    id: int
+    business_name: str
+    owner_name: str | None
+    phone: str | None
+    email: str | None
+    region: str | None
+    address: str | None
+    business_type: str | None
+    product: str | None
+    tariff_id: int | None
+    attached_user_id: int | None
+    attached_partner_id: int | None
+    attached_until: datetime | None
+    status: str
+    subscription_status: str
+    next_payment_at: datetime | None
+    blocked_at: datetime | None
+    notes: str | None
+    tg_id: int | None
+    bito_id: str | None
+    amo_id: int | None
+    archived_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    extra: dict
+
+
+class DebtorOut(BaseModel):
+    customer: CustomerOut
+    days_overdue: int
+    expected_amount: Decimal | None
+    currency: str | None
+
+
+class SubscriptionOut(ORMModel):
+    id: int
+    customer_id: int
+    tariff_id: int | None
+    payment_id: int | None
+    starts_at: datetime
+    ends_at: datetime
+    months: int
+    amount: Decimal
+    currency: str
+    is_trial: bool
+
+
+# ----------------------------------------------------------------- payments
+
+
+class PaymentCreate(BaseModel):
+    amount: Decimal = Field(gt=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    provider: Provider = "manual"
+    tariff_id: int | None = Field(default=None, description="Bo'sh bo'lsa, mijozning tarifi")
+    months: int | None = Field(default=None, ge=1, le=60, description="Bo'sh bo'lsa, tarif muddati")
+    paid_at: datetime | None = None
+    payment_url: str | None = Field(default=None, max_length=500)
+    external_id: str | None = Field(default=None, max_length=100)
+    note: str | None = None
+    confirm: bool = Field(default=False, description="Darhol tasdiqlash (payments.confirm kerak)")
+
+
+class PaymentOut(ORMModel):
+    id: int
+    customer_id: int
+    tariff_id: int | None
+    months: int | None
+    amount: Decimal
+    currency: str
+    provider: str
+    status: str
+    payment_url: str | None
+    external_id: str | None
+    paid_at: datetime | None
+    confirmed_by_id: int | None
+    confirmed_at: datetime | None
+    note: str | None
+    created_by_id: int | None
+    created_at: datetime
+
+
+class PaymentCancelIn(BaseModel):
+    reason: str | None = None

@@ -1,0 +1,277 @@
+from datetime import datetime, timedelta
+
+from sqlalchemy import and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.dates import add_months
+from app.core.db import utcnow
+from app.core.deps import Principal, scope_filter
+from app.core.errors import BusinessRuleError, NotFound
+from app.modules.audit.service import record, snapshot
+from app.modules.auth.models import RolePermission, User, UserRole
+from app.modules.customers.models import Customer, Payment, Subscription, Tariff
+from app.modules.notifications.service import notify, notify_many
+from app.modules.settings.service import get_value
+
+ACTIVE_BILLING = ("trial", "active")
+
+
+async def get_tariff(session: AsyncSession, tariff_id: int | None) -> Tariff | None:
+    if tariff_id is None:
+        return None
+    tariff = await session.get(Tariff, tariff_id)
+    if tariff is None:
+        raise NotFound("Tariff not found", code="tariff_not_found")
+    return tariff
+
+
+async def ensure_user(session: AsyncSession, user_id: int) -> User:
+    user = await session.get(User, user_id)
+    if user is None or not user.is_active:
+        raise BusinessRuleError("Responsible user not found or inactive", code="invalid_user")
+    return user
+
+
+async def get_customer_scoped(
+    session: AsyncSession, principal: Principal, customer_id: int, permission: str, lock: bool = False
+) -> Customer:
+    stmt = select(Customer).where(
+        Customer.id == customer_id,
+        scope_filter(principal, permission, Customer.attached_user_id, Customer.region),
+    )
+    if lock:
+        stmt = stmt.with_for_update()
+    customer = await session.scalar(stmt)
+    if customer is None:
+        raise NotFound("Customer not found", code="customer_not_found")
+    return customer
+
+
+async def create_customer(session: AsyncSession, principal: Principal, data: dict) -> Customer:
+    now = utcnow()
+    tariff = await get_tariff(session, data.get("tariff_id"))
+    attached_user_id = data.get("attached_user_id") or principal.id
+    await ensure_user(session, attached_user_id)
+
+    next_payment_at = data.pop("next_payment_at", None)
+    sub_status = data.pop("subscription_status", None)
+    customer = Customer(
+        **{**data, "attached_user_id": attached_user_id, "created_by_id": principal.id},
+        created_at=now,
+        updated_at=now,
+    )
+    if data.get("extra") is None:
+        customer.extra = {}
+    session.add(customer)
+
+    trial: Subscription | None = None
+    if next_payment_at is not None:
+        customer.next_payment_at = next_payment_at
+        customer.subscription_status = sub_status or "active"
+    else:
+        days = (tariff.trial_days if tariff and tariff.is_trial and tariff.trial_days else None) or int(
+            await get_value(session, "trial_days")
+        )
+        customer.subscription_status = "trial"
+        customer.next_payment_at = now + timedelta(days=days)
+        trial = Subscription(
+            tariff_id=tariff.id if tariff else None,
+            starts_at=now,
+            ends_at=customer.next_payment_at,
+            months=0,
+            amount=0,
+            currency=tariff.currency if tariff else await get_value(session, "default_currency"),
+            is_trial=True,
+        )
+    if customer.status == "blocked" or customer.subscription_status == "blocked":
+        customer.blocked_at = now
+    await session.flush()
+    if trial is not None:
+        trial.customer_id = customer.id
+        session.add(trial)
+    record(session, actor_id=principal.id, action="customer.create", entity=customer, after=snapshot(customer))
+    if attached_user_id != principal.id:
+        await notify(
+            session,
+            user_id=attached_user_id,
+            type="customer.attached",
+            title=f"Sizga mijoz biriktirildi: {customer.business_name}",
+            entity_type="customer",
+            entity_id=customer.id,
+        )
+    return customer
+
+
+def apply_status_side_effects(customer: Customer, now: datetime) -> None:
+    blocked = customer.status == "blocked" or customer.subscription_status == "blocked"
+    if blocked and customer.blocked_at is None:
+        customer.blocked_at = now
+    elif not blocked:
+        customer.blocked_at = None
+
+
+async def confirm_payment(session: AsyncSession, principal: Principal, payment: Payment) -> Subscription:
+    if payment.status != "pending":
+        raise BusinessRuleError("Payment is not pending", code="payment_not_pending")
+    customer = await session.get(Customer, payment.customer_id, with_for_update=True)
+    tariff = await get_tariff(session, payment.tariff_id or customer.tariff_id)
+    months = payment.months or (tariff.months if tariff and tariff.months else 1)
+    now = utcnow()
+    paid_at = payment.paid_at or now
+
+    before_customer = snapshot(customer)
+    before_payment = snapshot(payment)
+    # Paying early extends from the current due date; paying late starts from today.
+    base = customer.next_payment_at if customer.next_payment_at and customer.next_payment_at > paid_at else paid_at
+    ends_at = add_months(base, months)
+
+    payment.status = "confirmed"
+    payment.paid_at = paid_at
+    payment.months = months
+    payment.tariff_id = tariff.id if tariff else None
+    payment.confirmed_by_id = principal.id
+    payment.confirmed_at = now
+
+    sub = Subscription(
+        customer_id=customer.id,
+        tariff_id=payment.tariff_id,
+        payment_id=payment.id,
+        starts_at=base,
+        ends_at=ends_at,
+        months=months,
+        amount=payment.amount,
+        currency=payment.currency,
+        is_trial=False,
+    )
+    session.add(sub)
+
+    customer.next_payment_at = ends_at
+    customer.subscription_status = "active"
+    if tariff is not None:
+        customer.tariff_id = tariff.id
+    if customer.status != "active":
+        customer.status = "active"
+    apply_status_side_effects(customer, now)
+
+    record(session, actor_id=principal.id, action="payment.confirm", entity=payment,
+           before=before_payment, after=snapshot(payment))
+    record(session, actor_id=principal.id, action="customer.billing", entity=customer,
+           before=before_customer, after=snapshot(customer), meta={"payment_id": payment.id})
+    return sub
+
+
+async def cancel_payment(session: AsyncSession, principal: Principal, payment: Payment, reason: str | None) -> None:
+    if payment.status == "cancelled":
+        raise BusinessRuleError("Payment already cancelled", code="payment_cancelled")
+    before_payment = snapshot(payment)
+    customer = await session.get(Customer, payment.customer_id, with_for_update=True)
+    before_customer = snapshot(customer)
+    was_confirmed = payment.status == "confirmed"
+    payment.status = "cancelled"
+    if reason:
+        payment.note = f"{payment.note}\n{reason}" if payment.note else reason
+
+    if was_confirmed:
+        # Reversal: drop the period this payment bought and recompute the due date.
+        sub = await session.scalar(select(Subscription).where(Subscription.payment_id == payment.id))
+        if sub is not None:
+            later = await session.scalar(
+                select(func.count()).select_from(Subscription).where(
+                    Subscription.customer_id == customer.id,
+                    Subscription.starts_at >= sub.ends_at,
+                    Subscription.id != sub.id,
+                )
+            )
+            if later:
+                raise BusinessRuleError(
+                    "Cancel the later payments first", code="payment_has_later_periods"
+                )
+            await session.delete(sub)
+            await session.flush()
+            last_end = await session.scalar(
+                select(func.max(Subscription.ends_at)).where(Subscription.customer_id == customer.id)
+            )
+            customer.next_payment_at = last_end
+            if last_end is None or last_end < utcnow():
+                if customer.subscription_status in ACTIVE_BILLING:
+                    customer.subscription_status = "overdue"
+            record(session, actor_id=principal.id, action="customer.billing", entity=customer,
+                   before=before_customer, after=snapshot(customer), meta={"payment_id": payment.id})
+    record(session, actor_id=principal.id, action="payment.cancel", entity=payment,
+           before=before_payment, after=snapshot(payment))
+
+
+async def billing_managers(session: AsyncSession) -> list[int]:
+    """Who hears about overdue payments: superadmins and holders of payments.confirm."""
+    rows = await session.scalars(
+        select(User.id).where(User.is_active, User.is_superadmin).union(
+            select(User.id)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(RolePermission, RolePermission.role_id == UserRole.role_id)
+            .where(User.is_active, RolePermission.permission_code == "payments.confirm")
+        )
+    )
+    return list(rows)
+
+
+async def run_billing_jobs(session: AsyncSession, now: datetime | None = None) -> dict:
+    """Mark overdue customers and send due-soon reminders (TZ 7). Idempotent."""
+    now = now or utcnow()
+    managers = await billing_managers(session)
+
+    overdue = (
+        await session.scalars(
+            select(Customer)
+            .where(
+                Customer.archived_at.is_(None),
+                Customer.subscription_status.in_(ACTIVE_BILLING),
+                Customer.next_payment_at < now,
+            )
+            .with_for_update(skip_locked=True)
+        )
+    ).all()
+    for c in overdue:
+        before = snapshot(c)
+        c.subscription_status = "overdue"
+        record(session, actor_id=None, action="customer.overdue", entity=c, before=before, after=snapshot(c))
+        due = c.next_payment_at.date().isoformat()
+        recipients = set(managers)
+        if c.attached_user_id:
+            recipients.add(c.attached_user_id)
+        await notify_many(
+            session,
+            recipients,
+            type="payment.overdue",
+            title=f"To'lov muddati o'tdi: {c.business_name}",
+            body=f"To'lov sanasi: {due}",
+            entity_type="customer",
+            entity_id=c.id,
+            dedupe_key=f"overdue:{c.id}:{due}",
+        )
+
+    days = int(await get_value(session, "payment_reminder_days"))
+    due_soon = (
+        await session.scalars(
+            select(Customer).where(
+                Customer.archived_at.is_(None),
+                Customer.subscription_status.in_(ACTIVE_BILLING),
+                and_(Customer.next_payment_at >= now, Customer.next_payment_at <= now + timedelta(days=days)),
+            )
+        )
+    ).all()
+    reminded = 0
+    for c in due_soon:
+        recipients = {c.attached_user_id} if c.attached_user_id else set(managers)
+        due = c.next_payment_at.date().isoformat()
+        await notify_many(
+            session,
+            recipients,
+            type="payment.due_soon",
+            title=f"To'lov yaqinlashmoqda: {c.business_name}",
+            body=f"To'lov sanasi: {due}",
+            entity_type="customer",
+            entity_id=c.id,
+            dedupe_key=f"due_soon:{c.id}:{due}",
+        )
+        reminded += 1
+    return {"overdue_marked": len(overdue), "reminders": reminded}

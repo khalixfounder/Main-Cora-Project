@@ -1,0 +1,68 @@
+"""System settings (M11): rule parameters live here, not in code (TZ 1.3, 4)."""
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.settings.models import SystemSetting
+
+# key -> (default, type, description)
+DEFINITIONS: dict[str, tuple[object, type, str]] = {
+    "trial_days": (14, int, "Tekin sinov muddati, kun"),
+    "payment_reminder_days": (3, int, "To'lov muddatiga necha kun qolganda eslatiladi"),
+    "attach_days": (90, int, "Mijozni hamkorga biriktirish muddati, kun (M4)"),
+    "default_currency": ("UZS", str, "Asosiy valyuta"),
+    "partners_enabled": (False, bool, "Hamkorlar moduli (M4) yoqilganmi"),
+    "amo_sync_mode": ("off", str, "amoCRM rejimi: off | import | sync"),
+    "regions": (
+        [
+            "Toshkent shahri", "Toshkent viloyati", "Andijon", "Buxoro", "Farg'ona",
+            "Jizzax", "Xorazm", "Namangan", "Navoiy", "Qashqadaryo",
+            "Qoraqalpog'iston", "Samarqand", "Sirdaryo", "Surxondaryo",
+        ],
+        list,
+        "Viloyatlar ro'yxati",
+    ),
+    "products": (["ERP", "POS", "BiOne"], list, "Mahsulotlar"),
+    "lead_sources": (
+        ["manual", "call", "instagram", "telegram", "import", "website", "referral"],
+        list,
+        "Lid manbalari",
+    ),
+}
+
+ENUM_VALUES = {"amo_sync_mode": {"off", "import", "sync"}}
+
+
+def coerce(key: str, value):
+    if key not in DEFINITIONS:
+        raise KeyError(key)
+    _, typ, _ = DEFINITIONS[key]
+    if typ is bool:
+        if not isinstance(value, bool):
+            raise ValueError("expected boolean")
+    elif typ is int:
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError("expected non-negative integer")
+    elif typ is list:
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise ValueError("expected list of strings")
+    elif typ is str:
+        if not isinstance(value, str):
+            raise ValueError("expected string")
+    allowed = ENUM_VALUES.get(key)
+    if allowed and value not in allowed:
+        raise ValueError(f"expected one of {sorted(allowed)}")
+    return value
+
+
+async def get_all(session: AsyncSession) -> dict:
+    values = {key: default for key, (default, _, _) in DEFINITIONS.items()}
+    for row in await session.scalars(select(SystemSetting)):
+        if row.key in values:
+            values[row.key] = row.value
+    return values
+
+
+async def get_value(session: AsyncSession, key: str):
+    row = await session.get(SystemSetting, key)
+    return row.value if row is not None else DEFINITIONS[key][0]

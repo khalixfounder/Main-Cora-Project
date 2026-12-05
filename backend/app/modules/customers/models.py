@@ -1,0 +1,108 @@
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db import Base, IdMixin, TimestampMixin, utcnow
+
+CUSTOMER_STATUSES = ("new", "active", "suspended", "blocked")
+SUBSCRIPTION_STATUSES = ("trial", "active", "overdue", "blocked")
+PAYMENT_PROVIDERS = ("manual", "bitopay", "atmos")
+PAYMENT_STATUSES = ("pending", "confirmed", "cancelled")
+
+
+class Tariff(IdMixin, TimestampMixin, Base):
+    """Tariff table (1 / 3 / 6 / 12 months, free trial) managed from settings."""
+
+    __tablename__ = "tariffs"
+
+    name: Mapped[str] = mapped_column(String(120))
+    product: Mapped[str | None] = mapped_column(String(32))
+    months: Mapped[int] = mapped_column(Integer, default=1)
+    price: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    currency: Mapped[str] = mapped_column(String(3), default="UZS")
+    is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
+    trial_days: Mapped[int | None] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Customer(IdMixin, TimestampMixin, Base):
+    __tablename__ = "customers"
+    __table_args__ = (
+        Index(
+            "ix_customers_business_name_trgm", "business_name",
+            postgresql_using="gin", postgresql_ops={"business_name": "gin_trgm_ops"},
+        ),
+        Index("ix_customers_phone_trgm", "phone", postgresql_using="gin", postgresql_ops={"phone": "gin_trgm_ops"}),
+        Index("ix_customers_billing", "subscription_status", "next_payment_at"),
+    )
+
+    business_name: Mapped[str] = mapped_column(String(200))
+    owner_name: Mapped[str | None] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    email: Mapped[str | None] = mapped_column(String(254))
+    region: Mapped[str | None] = mapped_column(String(80), index=True)
+    address: Mapped[str | None] = mapped_column(String(300))
+    business_type: Mapped[str | None] = mapped_column(String(80))
+    product: Mapped[str | None] = mapped_column(String(32))
+    tariff_id: Mapped[int | None] = mapped_column(ForeignKey("tariffs.id", ondelete="SET NULL"))
+
+    attached_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    # M4 partners module comes later; kept as a plain id until then.
+    attached_partner_id: Mapped[int | None] = mapped_column(BigInteger)
+    attached_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    status: Mapped[str] = mapped_column(String(16), default="new")
+    subscription_status: Mapped[str] = mapped_column(String(16), default="trial")
+    next_payment_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+    # External ids live in their own columns (TZ 6).
+    tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    bito_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    amo_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    extra: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class Subscription(IdMixin, Base):
+    """One paid (or trial) period of a customer."""
+
+    __tablename__ = "subscriptions"
+
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    tariff_id: Mapped[int | None] = mapped_column(ForeignKey("tariffs.id", ondelete="SET NULL"))
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    months: Mapped[int] = mapped_column(Integer, default=0)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    currency: Mapped[str] = mapped_column(String(3), default="UZS")
+    is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Payment(IdMixin, TimestampMixin, Base):
+    __tablename__ = "payments"
+    __table_args__ = (Index("ix_payments_status_paid", "status", "paid_at"),)
+
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    tariff_id: Mapped[int | None] = mapped_column(ForeignKey("tariffs.id", ondelete="SET NULL"))
+    months: Mapped[int | None] = mapped_column(Integer)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="UZS")
+    provider: Mapped[str] = mapped_column(String(16), default="manual")
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    payment_url: Mapped[str | None] = mapped_column(String(500))
+    external_id: Mapped[str | None] = mapped_column(String(100))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
