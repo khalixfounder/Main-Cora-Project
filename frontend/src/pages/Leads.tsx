@@ -154,7 +154,6 @@ export default function LeadsPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.leads")}</h1>
-          <div className="sub">{t("leads.sub")}</div>
         </div>
         {pipelines.data && pipelines.data.length > 1 && (
           <select className="input" style={{ width: "auto" }} value={pipelineId ?? ""} onChange={(e) => setPipelineId(Number(e.target.value))}>

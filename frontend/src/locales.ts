@@ -415,12 +415,6 @@ const T: Record<string, Row> = {
   "task.empty": ["Vazifa yo'q", "Вазифа нест", "Задач нет", "No tasks"],
 
   // ------------------------------------------------------------------- leads
-  "leads.sub": [
-    "Kartochkani bosqichdan bosqichga sudrab o'tkazing",
-    "Кортро аз марҳила ба марҳила кашед",
-    "Перетаскивайте карточки между этапами",
-    "Drag cards between stages",
-  ],
   "leads.more": ["yana {n} ta", "боз {n}", "ещё {n}", "{n} more"],
   "leads.noPipeline": [
     "Voronka yo'q. Sozlamalarda yarating.",
