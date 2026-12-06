@@ -15,6 +15,7 @@ from app.modules.chats.router import router as chats_router
 from app.modules.crm.router import leads_router, pipelines_router, tasks_router
 from app.modules.customers.router import customers_router, payments_router, tariffs_router
 from app.modules.export.router import router as export_router
+from app.modules.integrations.channels_router import router as channels_router
 from app.modules.integrations.router import router as integrations_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
@@ -52,7 +53,7 @@ def create_app() -> FastAPI:
         auth_router, users_router, teams_router, roles_router, audit_router, settings_router,
         notifications_router, pipelines_router, leads_router, tasks_router, customers_router,
         payments_router, tariffs_router, reports_router, search_router, export_router, integrations_router,
-        support_router, chats_router,
+        support_router, chats_router, channels_router,
     ):
         api.include_router(r)
     app.include_router(api)

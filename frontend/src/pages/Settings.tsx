@@ -5,6 +5,7 @@ import { Badge, Field, Icon, Spinner, useAction } from "../components/ui";
 import { CURRENCIES, fmtDateTime, fmtMoney, pipelineLabel, plural } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
+import { ChannelCards } from "../components/channels";
 import type { Pipeline, Tariff } from "../types";
 
 function TariffsTab() {
@@ -122,6 +123,7 @@ function IntegrationsTab() {
 
   return (
     <div className="stack">
+      <ChannelCards />
       <div className="card card-pad">
         <div className="row" style={{ gap: 14, alignItems: "flex-start" }}>
           <div className="integration-icon"><Icon name="send" size={22} /></div>

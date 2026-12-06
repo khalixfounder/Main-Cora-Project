@@ -9,20 +9,22 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy import and_, exists, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import get_session
+from app.core.db import get_session, utcnow
 from app.core.deps import Principal, get_principal, scope_filter
-from app.core.errors import NotFound, PermissionDenied
+from app.core.errors import AppError, NotFound, PermissionDenied
 from app.core.query import like
 from app.modules.audit.service import record
 from app.modules.auth.models import User
 from app.modules.crm.models import Lead, PipelineStage
-from app.modules.integrations import files, outbound
+from app.modules.integrations import channels, files, meta, outbound
 from app.modules.integrations.models import BotMessage
 from app.modules.support.models import SupportTicket
 from app.modules.support.schemas import MessageOut, SendIn
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 SOURCE = "cora_bot"
+# Leads whose conversation lives in the Hub: the Telegram bot and Instagram (Direct, comments).
+CHAT_SOURCES = ("cora_bot", "instagram")
 
 
 def _ticket_of(conv, principal: Principal, code: str):
@@ -31,7 +33,7 @@ def _ticket_of(conv, principal: Principal, code: str):
 
 
 def _lead_of(conv, principal: Principal, code: str):
-    return exists().where(Lead.external_source == SOURCE, Lead.external_id == conv,
+    return exists().where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id == conv,
                           scope_filter(principal, code, Lead.responsible_id, Lead.region))
 
 
@@ -78,11 +80,11 @@ async def list_chats(
     if kind == "support":
         where.append(exists().where(SupportTicket.conversation_id == conv))
     elif kind == "lead":
-        where.append(exists().where(Lead.external_source == SOURCE, Lead.external_id == conv))
+        where.append(exists().where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id == conv))
     if responsible_id:
         where.append(or_(
             exists().where(SupportTicket.conversation_id == conv, SupportTicket.responsible_id == responsible_id),
-            exists().where(Lead.external_source == SOURCE, Lead.external_id == conv, Lead.responsible_id == responsible_id),
+            exists().where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id == conv, Lead.responsible_id == responsible_id),
         ))
     if q and q.strip():
         p = like(q.strip())
@@ -91,7 +93,7 @@ async def list_chats(
             exists().where(SupportTicket.conversation_id == conv, or_(
                 SupportTicket.title.ilike(p), SupportTicket.contact_name.ilike(p), SupportTicket.phone.ilike(p),
                 SupportTicket.problem.ilike(p))),
-            exists().where(Lead.external_source == SOURCE, Lead.external_id == conv, or_(
+            exists().where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id == conv, or_(
                 Lead.title.ilike(p), Lead.contact_name.ilike(p), Lead.phone.ilike(p))),
         ))
     base = select(last, agg.c.n, agg.c.media, agg.c.first_at).join(agg, agg.c.cid == conv).where(and_(*where))
@@ -111,7 +113,7 @@ async def _describe(session: AsyncSession, rows) -> list[dict]:
     leads: dict[str, Lead] = {}
     stages: dict[int, PipelineStage] = {}
     for lead in await session.scalars(
-        select(Lead).where(Lead.external_source == SOURCE, Lead.external_id.in_(convs)).order_by(Lead.id)
+        select(Lead).where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id.in_(convs)).order_by(Lead.id)
     ):
         leads[lead.external_id] = lead
     if leads:
@@ -137,7 +139,8 @@ async def _describe(session: AsyncSession, rows) -> list[dict]:
             "conversation_id": r.conversation_id,
             "name": (l.title if l else None) or (t.contact_name if t else None) or (t.title if t else None) or f"#{r.conversation_id}",
             "phone": (l.phone if l else None) or (t.phone if t else None),
-            "channel": (t.channel if t else None) or bot.get("channel") or "telegram",
+            "channel": (t.channel if t else None) or bot.get("channel")
+            or (l.source if l is not None and l.external_source == "instagram" else None) or "telegram",
             "language": bot.get("language"),
             "last_text": r.text, "last_role": r.role, "last_at": r.sent_at, "last_file": bool(r.file_key),
             "first_at": r.first_at, "count": r.n, "media": r.media,
@@ -208,6 +211,8 @@ async def chat_messages(conv: str, principal: Principal = Depends(_require_any),
 async def chat_send(conv: str, data: SendIn, principal: Principal = Depends(_require_any),
                     session: AsyncSession = Depends(get_session)) -> dict:
     await _conversation(session, principal, conv, write=True)
+    if conv.startswith(("ig:", "igc:")):
+        return await _send_instagram(session, principal, conv, data)
     location = data.location.model_dump() if data.location else None
     cmd = outbound.send_text(session, conv, data.text, await session.get(User, principal.id), location)
     await session.flush()
@@ -227,6 +232,8 @@ async def chat_file(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _conversation(session, principal, conv, write=True)
+    if conv.startswith(("ig:", "igc:")):
+        raise ChannelRefused("Instagram chats take text only for now", code="instagram_text_only")
     data = await file.read(files.MAX_SIZE + 1)
     cmd = await outbound.attach(session, conv, data, file.filename, file.content_type, caption, kind,
                                 await session.get(User, principal.id))
@@ -235,3 +242,39 @@ async def chat_file(
            meta={"command_id": cmd.id, "kind": cmd.payload["media"]["kind"]})
     await session.commit()
     return {"ok": True, "command_id": cmd.id}
+
+
+class ChannelRefused(AppError):
+    status_code = 422
+
+
+class ChannelDown(AppError):
+    status_code = 502
+    code = "channel_failed"
+
+
+async def _send_instagram(session: AsyncSession, principal: Principal, conv: str, data: SendIn) -> dict:
+    """Instagram answers go straight to the Graph API (no bot in between): sent, or an error now."""
+    text = (data.text or "").strip()
+    if not text or data.location:
+        raise ChannelRefused("Instagram chats take text only for now", code="instagram_text_only")
+    acc = await channels.account(session, "meta")
+    if not acc.enabled:
+        raise ChannelRefused("Instagram integration is off", code="integration_disabled")
+    lead = await session.scalar(select(Lead).where(Lead.external_source == "instagram", Lead.external_id == conv))
+    user = await session.get(User, principal.id)
+    try:
+        sent = await meta.send(acc, conv, text, lead)
+    except channels.ChannelError as exc:
+        channels.failed(acc, f"send: {exc}")
+        await session.commit()
+        raise ChannelDown(f"Instagram: {exc}") from exc
+    mid = str(sent.get("message_id") or sent.get("id") or f"{principal.id}:{utcnow().timestamp()}")
+    await channels.store_line(session, conv, "assistant", f"[manager] {text}", key=f"ig:{mid}",
+                              author=user.full_name if user else None)
+    if lead is not None:
+        lead.last_touch_at = utcnow()
+    record(session, actor_id=principal.id, action="chat.message", entity_type="chat", entity_id=conv,
+           meta={"channel": "instagram"})
+    await session.commit()
+    return {"ok": True, "command_id": None, "delivered": True}

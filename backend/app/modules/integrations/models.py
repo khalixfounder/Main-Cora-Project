@@ -73,3 +73,21 @@ class BotCommand(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class IntegrationAccount(Base):
+    """An outside lead source (amoCRM, Meta/Instagram): its settings, its encrypted keys and its health."""
+
+    __tablename__ = "integration_accounts"
+
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)  # amocrm | meta
+    enabled: Mapped[bool] = mapped_column(default=False)
+    config: Mapped[dict] = mapped_column(JSONB, default=dict)  # non-secret: domain, page id, responsible...
+    secrets: Mapped[str | None] = mapped_column(Text)  # secretbox-sealed JSON, never returned by the API
+    webhook_token: Mapped[str] = mapped_column(String(64))  # in the amoCRM URL / Meta verify token
+    events_count: Mapped[int] = mapped_column(default=0)
+    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(300))
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
