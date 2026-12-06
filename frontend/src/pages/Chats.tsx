@@ -9,6 +9,7 @@ import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import type { ChatItem, Page } from "../types";
 import { TicketBadge } from "./Support";
+import { PhoneActions, telHref } from "../components/phone";
 
 const KINDS = ["all", "support", "lead"] as const;
 const LANG_NAMES: Record<string, string> = { uz: "O'zbek", tj: "Тоҷикӣ", tg: "Тоҷикӣ", ru: "Русский", en: "English" };
@@ -67,7 +68,8 @@ function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
       <div className="chat-info-hero">
         <Avatar name={data.name} size={76} />
         <h3>{data.name}</h3>
-        {data.phone && <a href={`tel:${data.phone}`} className="chat-info-phone">{data.phone}</a>}
+        {data.phone && <a href={telHref(data.phone)} className="chat-info-phone">{data.phone}</a>}
+        {data.phone && <PhoneActions phone={data.phone} />}
       </div>
       <div className="chat-info-links">
         {data.ticket && (
@@ -119,6 +121,7 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
               </span>
             </button>
           )}
+          {data?.phone && <PhoneActions phone={data.phone} />}
           {data && (
             <button className={`icon-x info-toggle${info ? " on" : ""}`} onClick={() => setInfo((v) => !v)} title={t("chat.info")} aria-label={t("chat.info")}>
               <Icon name="info" size={16} />

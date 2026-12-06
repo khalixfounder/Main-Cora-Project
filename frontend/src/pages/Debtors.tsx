@@ -8,6 +8,7 @@ import { fmtDate, fmtMoney, plural } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { currentLang, useI18n } from "../i18n";
 import type { Debtor } from "../types";
+import { PhoneActions } from "../components/phone";
 
 type Money = Record<string, string>;
 type Summary = {
@@ -244,11 +245,7 @@ export default function DebtorsPage() {
                         </td>
                         <td className="right nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="row-actions">
-                            {c.phone && (
-                              <a className="icon-x call" href={`tel:${c.phone}`} title={`${t("debt.call")}: ${c.phone}`} aria-label={t("debt.call")}>
-                                <Icon name="phone" size={15} />
-                              </a>
-                            )}
+                            <PhoneActions phone={c.phone} />
                             {can("payments.create") && (
                               <button className="btn sm success" onClick={() => setPaying(d)}>
                                 <Icon name="wallet" size={14} /> {t("debt.pay")}

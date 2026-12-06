@@ -6,6 +6,7 @@ import { fmtDate, fmtDateTime } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { LangSwitch, useI18n } from "../i18n";
 import type { Notification, Page } from "../types";
+import { PhoneActions } from "./phone";
 import { Icon } from "./ui";
 
 type NavItem = { to: string; label: string; icon: string; perm?: string | string[]; badge?: number };
@@ -115,22 +116,44 @@ export function Layout() {
 }
 
 type Hit = { id: number; title: string; phone?: string | null; status?: string };
-type SearchResult = { leads: Hit[]; customers: Hit[]; users: Hit[] };
+type SearchResult = { leads: Hit[]; customers: Hit[]; tickets?: Hit[]; users: Hit[] };
+type Row = { key: string; title: string; phone?: string | null; status?: string; badge?: string; icon: string; tone: string; path: string };
 
+const QUICK: { to: string; label: string; icon: string; perm: string | string[] }[] = [
+  { to: "/installations", label: "nav.installations", icon: "store", perm: "customers.view" },
+  { to: "/leads", label: "nav.leads", icon: "funnel", perm: "leads.view" },
+  { to: "/support", label: "nav.support", icon: "lifebuoy", perm: "support.view" },
+  { to: "/chats", label: "nav.chats", icon: "chat", perm: ["support.view", "leads.view"] },
+  { to: "/payments", label: "nav.payments", icon: "card", perm: "payments.view" },
+  { to: "/debtors", label: "nav.debtors", icon: "alert", perm: "customers.view" },
+  { to: "/tasks", label: "nav.tasks", icon: "check", perm: "tasks.view" },
+  { to: "/analytics", label: "nav.analytics", icon: "trend", perm: "reports.view" },
+];
+
+/** Ctrl/Cmd+K: find an installation, lead, ticket or person; arrows move, Enter opens. */
 function SearchPalette({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
+  const { can } = useAuth();
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim(), 200);
   const [res, setRes] = useState<SearchResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     if (dq.length < 2) {
       setRes(null);
+      setLoading(false);
       return;
     }
     let live = true;
-    api.get<SearchResult>("/search", { q: dq }).then((r) => live && setRes(r)).catch(() => undefined);
+    setLoading(true);
+    api.get<SearchResult>("/search", { q: dq })
+      .then((r) => { if (live) { setRes(r); setSel(0); } })
+      .catch(() => undefined)
+      .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
@@ -140,35 +163,79 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
     onClose();
     navigate(path);
   };
-  const groups: [string, Hit[], (h: Hit) => string][] = res
-    ? [
-        [t("nav.installations"), res.customers, (h) => `/installations/${h.id}`],
-        [t("nav.leads"), res.leads, (h) => `/leads/${h.id}`],
-        [t("nav.team"), res.users, () => `/team`],
-      ]
-    : [];
-  const empty = res && groups.every(([, hits]) => hits.length === 0);
 
+  const groups: { title: string; rows: Row[] }[] = res
+    ? [
+        { title: t("nav.installations"), rows: res.customers.map((h) => ({ key: `c${h.id}`, title: h.title, phone: h.phone, badge: h.status ? t(`sub.${h.status}`) : undefined, status: h.status, icon: "store", tone: "blue", path: `/installations/${h.id}` })) },
+        { title: t("nav.leads"), rows: res.leads.map((h) => ({ key: `l${h.id}`, title: h.title, phone: h.phone, badge: h.status ? t(`leadStatus.${h.status}`) : undefined, status: h.status, icon: "funnel", tone: "violet", path: `/leads/${h.id}` })) },
+        { title: t("nav.support"), rows: (res.tickets ?? []).map((h) => ({ key: `t${h.id}`, title: h.title, phone: h.phone, badge: h.status ? t(`ticket.${h.status}`) : undefined, status: h.status, icon: "lifebuoy", tone: "rose", path: `/support/${h.id}` })) },
+        { title: t("nav.team"), rows: res.users.map((h) => ({ key: `u${h.id}`, title: h.title, phone: h.phone, icon: "users", tone: "green", path: "/team" })) },
+      ].filter((g) => g.rows.length)
+    : [
+        { title: t("search.quick"), rows: QUICK.filter((x) => (Array.isArray(x.perm) ? x.perm.some(can) : can(x.perm)))
+            .map((x) => ({ key: x.to, title: t(x.label), icon: x.icon, tone: "plain", path: x.to })) },
+      ];
+  const flat = groups.flatMap((g) => g.rows);
+  const empty = res && flat.length === 0;
+
+  useEffect(() => {
+    list.current?.querySelector(".pal-row.sel")?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") onClose();
+    else if (e.key === "ArrowDown") { e.preventDefault(); setSel((i) => Math.min(flat.length - 1, i + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setSel((i) => Math.max(0, i - 1)); }
+    else if (e.key === "Enter" && flat[sel]) { e.preventDefault(); go(flat[sel].path); }
+  };
+
+  let index = -1;
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal palette">
-        <input autoFocus placeholder={t("search.input")} value={q} onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && onClose()} />
-        {groups.map(([title, hits, path]) =>
-          hits.length ? (
-            <div className="group" key={title}>
-              <div className="group-title">{title}</div>
-              {hits.map((h) => (
-                <div className="hit" key={h.id} onClick={() => go(path(h))}>
-                  <b>{h.title}</b>
-                  <span className="muted">{h.phone}</span>
-                </div>
-              ))}
+    <div className="overlay pal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette2" role="dialog" aria-modal="true" aria-label={t("search.placeholder")}>
+        <div className="pal-input">
+          <Icon name="search" size={18} />
+          <input autoFocus placeholder={t("search.input")} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} />
+          {loading ? <span className="spinner sm" /> : q ? (
+            <button className="pal-clear" onClick={() => setQ("")} aria-label="clear"><Icon name="x" size={14} /></button>
+          ) : <kbd>Esc</kbd>}
+        </div>
+        <div className="pal-body" ref={list}>
+          {groups.map((g) => (
+            <div className="pal-group" key={g.title}>
+              <div className="pal-group-title">{g.title}</div>
+              {g.rows.map((r) => {
+                index += 1;
+                const i = index;
+                return (
+                  <div key={r.key} className={`pal-row${sel === i ? " sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => go(r.path)} role="option" aria-selected={sel === i}>
+                    <span className={`pal-ico t-${r.tone}`}><Icon name={r.icon} size={15} /></span>
+                    <span className="pal-text">
+                      <b>{r.title}</b>
+                      {r.phone && <small>{r.phone}</small>}
+                    </span>
+                    {r.badge && <span className={`pal-badge s-${r.status}`}>{r.badge}</span>}
+                    {r.phone && <PhoneActions phone={r.phone} sm />}
+                    <Icon name="chevron" size={14} />
+                  </div>
+                );
+              })}
             </div>
-          ) : null,
-        )}
-        {empty && <div className="empty">{t("search.nothing")}</div>}
-        {!res && <div className="empty small">{t("search.min")}</div>}
+          ))}
+          {empty && (
+            <div className="pal-empty">
+              <Icon name="search" size={22} />
+              <b>{t("search.nothing")}</b>
+              <span>{t("search.nothing.hint")}</span>
+            </div>
+          )}
+          {!res && q.trim().length === 1 && <div className="pal-hint">{t("search.min")}</div>}
+        </div>
+        <div className="pal-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> {t("search.move")}</span>
+          <span><kbd>Enter</kbd> {t("search.open")}</span>
+          <span><kbd>Esc</kbd> {t("common.close")}</span>
+        </div>
       </div>
     </div>
   );

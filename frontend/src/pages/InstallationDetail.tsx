@@ -9,6 +9,7 @@ import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, tariffLa
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { AuditRow, Customer, Page, Payment, Subscription, Tariff } from "../types";
+import { PhoneLine } from "../components/phone";
 
 function Hero({ c, subs }: { c: Customer; subs: Subscription[] }) {
   const { t } = useI18n();
@@ -183,7 +184,7 @@ export default function InstallationDetailPage() {
             <h2 style={{ marginBottom: 14 }}>{t("inst.info")}</h2>
             <dl className="kv">
               <dt>{t("f.ownerName")}</dt><dd>{c.owner_name ?? "—"}</dd>
-              <dt>{t("f.phone")}</dt><dd>{c.phone ? <a href={`tel:${c.phone}`}>{c.phone}</a> : "—"}</dd>
+              <dt>{t("f.phone")}</dt><dd><PhoneLine phone={c.phone} /></dd>
               <dt>{t("f.region")}</dt><dd>{c.region ?? "—"}</dd>
               <dt>{t("f.address")}</dt><dd>{c.address ?? "—"}</dd>
               <dt>{t("f.businessType")}</dt><dd>{c.business_type ?? "—"}</dd>

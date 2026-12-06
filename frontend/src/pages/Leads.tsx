@@ -7,7 +7,7 @@ import { daysLabel, pipelineLabel, sourceLabel, stageLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Board, Lead, Pipeline } from "../types";
-import { PhoneInput } from "../components/phone";
+import { PhoneActions, PhoneInput } from "../components/phone";
 
 export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => void; onSaved: (l: Lead) => void }) {
   const { settings, users, me, can } = useAuth();
@@ -238,7 +238,7 @@ export default function LeadsPage() {
                       )}
                     </div>
                     <div className="m">
-                      {l.phone && <span>{l.phone}</span>}
+                      {l.phone && <span className="card-phone">{l.phone}<PhoneActions phone={l.phone} sm /></span>}
                       {l.product_interest && <span className="pill">{l.product_interest}</span>}
                     </div>
                     <div className="m">

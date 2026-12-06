@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COUNTRIES, countryName, countrySearchText, DEFAULT_COUNTRY, flag, joinPhone, splitPhone, type Country } from "../countries";
 import { useI18n } from "../i18n";
+import { Icon } from "./ui";
 
 /** Flag + dial code button that opens a searchable list of every country. */
 export function CountryPicker({ value, onChange }: { value: Country; onChange: (c: Country) => void }) {
@@ -117,3 +118,49 @@ export function loginValue(value: string, country: Country): string {
 }
 
 export { DEFAULT_COUNTRY };
+
+
+/** A number as a dialable link: "tel:+992901234567". */
+export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+/** WhatsApp chat with the number (digits only, with the country code). */
+export const waHref = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+
+function WhatsAppIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden>
+      <path d="M12 2.2a9.8 9.8 0 0 0-8.4 14.8L2.2 21.8l4.9-1.3A9.8 9.8 0 1 0 12 2.2z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+      <path d="M8.7 7.3c.2-.4.5-.4.8-.4h.6c.2 0 .4.1.5.4l.8 1.9c.1.2.1.4 0 .6l-.5.7c-.1.2-.1.4 0 .6.6 1 1.3 1.7 2.3 2.3.2.1.4.1.6 0l.7-.6c.2-.1.4-.2.6-.1l1.9.9c.2.1.4.3.4.5 0 .6-.3 1.4-1 1.8-.7.4-1.9.5-3.7-.3-2.2-1-3.8-3.1-4.1-3.7-.3-.5-.9-1.7-.9-2.8 0-1 .5-1.5.7-1.8z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * Call and WhatsApp buttons for a phone number: the call opens the phone app,
+ * WhatsApp opens a chat with that number. Clicks never reach the row behind them.
+ */
+export function PhoneActions({ phone, sm }: { phone: string | null | undefined; sm?: boolean }) {
+  const { t } = useI18n();
+  if (!phone || phone.replace(/\D/g, "").length < 5) return null;
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  return (
+    <span className={`phone-acts${sm ? " sm" : ""}`} onClick={stop} onMouseDown={stop}>
+      <a className="pa call" href={telHref(phone)} title={`${t("phone.call")}: ${phone}`} aria-label={t("phone.call")}>
+        <Icon name="phone" size={sm ? 13 : 15} />
+      </a>
+      <a className="pa wa" href={waHref(phone)} target="_blank" rel="noreferrer" title={`${t("phone.whatsapp")}: ${phone}`} aria-label={t("phone.whatsapp")}>
+        <WhatsAppIcon size={sm ? 14 : 16} />
+      </a>
+    </span>
+  );
+}
+
+/** The number itself (tap to call) followed by the call and WhatsApp buttons. */
+export function PhoneLine({ phone, sm }: { phone: string | null | undefined; sm?: boolean }) {
+  if (!phone) return <span className="muted">—</span>;
+  return (
+    <span className="phone-line" onClick={(e) => e.stopPropagation()}>
+      <a href={telHref(phone)} className="phone-num">{phone}</a>
+      <PhoneActions phone={phone} sm={sm} />
+    </span>
+  );
+}

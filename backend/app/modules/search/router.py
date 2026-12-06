@@ -8,6 +8,7 @@ from app.core.query import like
 from app.modules.auth.models import User
 from app.modules.crm.models import Lead
 from app.modules.customers.models import Customer
+from app.modules.support.models import SupportTicket
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -25,7 +26,7 @@ async def global_search(
     """
     pattern = like(q.strip())
     digits = "".join(ch for ch in q if ch.isdigit())
-    result: dict[str, list] = {"leads": [], "customers": [], "users": []}
+    result: dict[str, list] = {"leads": [], "customers": [], "tickets": [], "users": []}
 
     if principal.has("leads.view"):
         conds = [Lead.title.ilike(pattern), Lead.contact_name.ilike(pattern), Lead.company.ilike(pattern)]
@@ -53,6 +54,21 @@ async def global_search(
         )
         result["customers"] = [
             {"id": r.id, "title": r.business_name, "phone": r.phone, "status": r.subscription_status} for r in rows
+        ]
+
+    if principal.has("support.view"):
+        conds = [SupportTicket.title.ilike(pattern), SupportTicket.contact_name.ilike(pattern),
+                 SupportTicket.problem.ilike(pattern)]
+        if len(digits) >= 3:
+            conds.append(SupportTicket.phone.ilike(like(digits)))
+        rows = await session.execute(
+            select(SupportTicket.id, SupportTicket.title, SupportTicket.contact_name, SupportTicket.phone, SupportTicket.status)
+            .where(or_(*conds), scope_filter(principal, "support.view", SupportTicket.responsible_id))
+            .order_by(SupportTicket.id.desc())
+            .limit(limit)
+        )
+        result["tickets"] = [
+            {"id": r.id, "title": r.contact_name or r.title, "phone": r.phone, "status": r.status} for r in rows
         ]
 
     if principal.has("users.view"):

@@ -9,6 +9,7 @@ import { fmtDateTime, sourceLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Page, SupportTicket, TicketStatus } from "../types";
+import { PhoneActions, PhoneLine } from "../components/phone";
 
 const LIMIT = 50;
 const TABS = ["active", "open", "in_progress", "resolved", "closed", ""] as const;
@@ -119,7 +120,7 @@ export default function SupportPage() {
                             <div className="biz-text">
                               <div className="title">{tk.title}</div>
                               <div className="biz-meta">
-                                {tk.phone && <span>{tk.phone}</span>}
+                                {tk.phone && <span className="card-phone">{tk.phone}<PhoneActions phone={tk.phone} sm /></span>}
                                 {tk.customer_name && <span className="chip">{tk.customer_name}</span>}
                               </div>
                             </div>
@@ -222,7 +223,7 @@ export function SupportDetailPage() {
             <h2 style={{ marginBottom: 14 }}>{t("inst.info")}</h2>
             <dl className="kv">
               <dt>{t("lead.contact")}</dt><dd>{tk.contact_name ?? "—"}</dd>
-              <dt>{t("f.phone")}</dt><dd>{tk.phone ? <a href={`tel:${tk.phone}`}>{tk.phone}</a> : "—"}</dd>
+              <dt>{t("f.phone")}</dt><dd><PhoneLine phone={tk.phone} /></dd>
               <dt>{t("common.installation")}</dt>
               <dd>{tk.customer_id ? <Link to={`/installations/${tk.customer_id}`}>{tk.customer_name ?? `#${tk.customer_id}`}</Link> : <span className="muted">{t("support.noInstallation")}</span>}</dd>
               <dt>{t("col.responsible")}</dt>

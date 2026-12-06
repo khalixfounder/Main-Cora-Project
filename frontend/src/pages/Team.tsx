@@ -7,7 +7,7 @@ import { fmtDateTime } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Role, User } from "../types";
-import { PhoneInput } from "../components/phone";
+import { PhoneActions, PhoneInput } from "../components/phone";
 
 function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[]; onClose: () => void; onSaved: () => void }) {
   const { settings, can } = useAuth();
@@ -108,7 +108,7 @@ export default function TeamPage() {
               {users.data.items.map((u) => (
                 <tr key={u.id}>
                   <td><div className="biz"><Avatar name={u.full_name} size={36} /><div><div className="title">{u.full_name}</div>{u.is_superadmin && <span className="pill">{t("user.superadmin")}</span>}</div></div></td>
-                  <td>{u.email}<div className="small muted">{u.phone}</div></td>
+                  <td>{u.email}{u.phone && <div className="small muted card-phone">{u.phone}<PhoneActions phone={u.phone} sm /></div>}</td>
                   <td className="hide-md">{u.region ?? "—"}</td>
                   <td>{u.is_active ? <Badge tone="success">{t("team.active")}</Badge> : <Badge>{t("team.disabled")}</Badge>}</td>
                   <td className="small-date hide-md">{fmtDateTime(u.last_login_at)}</td>

@@ -7,7 +7,7 @@ import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
 import { Field, Icon, Modal, SubBadge, useAction } from "./ui";
-import { PhoneInput } from "./phone";
+import { PhoneActions, PhoneInput } from "./phone";
 
 /* ---------------------------------------------------------- currency pick */
 
@@ -397,7 +397,7 @@ export function CustomerTable({ items, showDue = true }: { items: Customer[]; sh
                   </div>
                 </td>
                 <td className="nowrap">
-                  {c.phone ? <span className="with-ico"><Icon name="phone" size={14} />{c.phone}</span> : <span className="muted">—</span>}
+                  {c.phone ? <span className="with-ico">{c.phone}<PhoneActions phone={c.phone} sm /></span> : <span className="muted">—</span>}
                 </td>
                 <td>
                   {c.region ? <span className="with-ico"><Icon name="pin" size={14} />{c.region}</span> : <span className="muted">—</span>}

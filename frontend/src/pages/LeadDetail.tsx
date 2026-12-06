@@ -10,6 +10,7 @@ import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { BotInfo, Lead, LeadEvent, Pipeline } from "../types";
 import { LeadDeleteModal, LeadForm } from "./Leads";
+import { PhoneLine } from "../components/phone";
 
 const NOTE_KINDS = ["note", "call", "meeting", "message"] as const;
 
@@ -194,7 +195,7 @@ export default function LeadDetailPage() {
             <dl className="kv">
               <dt>{t("lead.company")}</dt><dd>{l.company ?? "—"}</dd>
               <dt>{t("lead.contact")}</dt><dd>{l.contact_name ?? "—"}</dd>
-              <dt>{t("f.phone")}</dt><dd>{l.phone ? <a href={`tel:${l.phone}`}>{l.phone}</a> : "—"}</dd>
+              <dt>{t("f.phone")}</dt><dd><PhoneLine phone={l.phone} /></dd>
               <dt>{t("f.region")}</dt><dd>{l.region ?? "—"}</dd>
               <dt>{t("col.responsible")}</dt><dd>{userName(l.responsible_id)}</dd>
               <dt>{t("common.createdAt")}</dt><dd>{fmtDateTime(l.created_at)}</dd>

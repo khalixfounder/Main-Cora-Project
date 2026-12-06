@@ -145,6 +145,16 @@ async def test_global_search_respects_scope(client, admin, sales):
     res = (await client.get("/search", params={"q": "chorsu"}, headers=sh)).json()
     assert res["leads"] == [] and res["customers"] == []
 
+    # Support tickets are found by name, problem or phone.
+    from app.core.db import SessionLocal
+    from app.modules.support.models import SupportTicket
+    async with SessionLocal() as s:
+        s.add(SupportTicket(conversation_id="s-1", title="Chorsu kassa", contact_name="Akmal", phone="+992901112233",
+                            problem="Printer ishlamayapti"))
+        await s.commit()
+    assert [t["title"] for t in (await client.get("/search", params={"q": "printer"}, headers=h)).json()["tickets"]] == ["Akmal"]
+    assert len((await client.get("/search", params={"q": "1112233"}, headers=h)).json()["tickets"]) == 1
+
 
 async def test_call_operator_cannot_convert(client, admin):
     await create_user("Operator", "op@cora.uz", roles=["call_operator"])
