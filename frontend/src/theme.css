@@ -1215,3 +1215,14 @@ button.task-kpi:hover { box-shadow: var(--shadow-hover); transform: translateY(-
   .pol-grid { grid-template-columns: minmax(0, 1fr); }
   .sess-seen { display: none; }
 }
+
+/* ================================================== forgot password */
+.forgot-row { display: flex; justify-content: flex-end; margin: -6px 0 2px; }
+.ok-box { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 10px; background: #e7f8f0; color: #0f8a59; font-size: 13.5px; font-weight: 600; }
+.code-ico.ok { background: linear-gradient(135deg, #22c55e, #0f9d63); box-shadow: 0 10px 24px rgba(15,157,99,0.28); }
+.reset-fields { width: 100%; display: grid; gap: 10px; text-align: left; }
+.code-step .sec-note { text-align: left; }
+.login-form form.code-step { align-items: center; }
+.code-step .login-logo { width: 150px; max-width: 150px; height: auto; margin: 0 auto 4px; }
+.code-step .code-ico { margin: 0 auto; }
+.code-step .code-links { align-self: stretch; }

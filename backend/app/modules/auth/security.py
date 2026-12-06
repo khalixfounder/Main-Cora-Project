@@ -21,6 +21,9 @@ CODE_TTL = timedelta(minutes=5)
 CODE_ATTEMPTS = 5
 RESEND_AFTER = timedelta(seconds=30)
 IP_FAILS = 30  # failed tries from one address in the lockout window before it is blocked
+RESET_PER_LOGIN = 3  # reset codes for one login per lockout window
+RESET_PER_IP = 10  # reset codes asked from one address per lockout window
+RESET_TTL = timedelta(minutes=10)  # time to type the new password after the code is accepted
 ADMIN_ROLES = {"admin"}
 ADMIN_PERMS = ("users.manage", "roles.manage", "settings.manage")
 
@@ -72,7 +75,7 @@ async def lock_state(session: AsyncSession, login: str, ip: str | None) -> int:
     start = max(since, reset) if reset else since
     rows = (await session.scalars(
         select(LoginAttempt.created_at).where(LoginAttempt.login == login, LoginAttempt.success.is_(False),
-                                              LoginAttempt.reason.in_(("bad_password", "2fa_bad")),
+                                              LoginAttempt.reason.in_(("bad_password", "2fa_bad", "reset_bad")),
                                               LoginAttempt.created_at > start)
         .order_by(LoginAttempt.created_at.desc()).limit(attempts))).all()
     if attempts and len(rows) >= attempts:
@@ -130,11 +133,18 @@ def _hash_code(challenge_id: str, code: str) -> str:
     return hmac.new(key, f"{challenge_id}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
-def _send_code(session: AsyncSession, user: User, code: str, ip: str | None) -> None:
+def tg_message(session: AsyncSession, user: User, texts: dict[str, str], **values) -> None:
+    """A private Telegram message from the Cora bot to a staff member (if their Telegram is linked)."""
+    if not user.tg_id:
+        return
     from app.modules.integrations.outbound import queue
 
-    lang = user.language if user.language in TEXTS else "ru"
-    queue(session, "staff", "staff_dm", {"tg_id": user.tg_id, "text": TEXTS[lang].format(code=code, ip=ip or "?")}, user.id)
+    lang = user.language if user.language in texts else "ru"
+    queue(session, "staff", "staff_dm", {"tg_id": user.tg_id, "text": texts[lang].format(**values)}, user.id)
+
+
+def _send_code(session: AsyncSession, user: User, code: str, ip: str | None, purpose: str = "login") -> None:
+    tg_message(session, user, RESET_TEXTS if purpose == "reset" else TEXTS, code=code, ip=ip or "?")
 
 
 TEXTS = {
@@ -145,14 +155,68 @@ TEXTS = {
 }
 
 
-async def start_challenge(session: AsyncSession, user: User, ip: str | None, ua: str | None) -> LoginChallenge:
+RESET_TEXTS = {
+    "uz": "🔑 Cora parolini tiklash kodi: {code}\n5 daqiqa amal qiladi. Siz so'ramagan bo'lsangiz, kodni hech kimga bermang — parolingiz o'zgarmaydi (IP: {ip}).",
+    "tg": "🔑 Рамзи барқарор кардани пароли Cora: {code}\n5 дақиқа эътибор дорад. Агар шумо дархост накарда бошед, ба касе надиҳед — парол тағйир намеёбад (IP: {ip}).",
+    "ru": "🔑 Код восстановления пароля Cora: {code}\nДействует 5 минут. Если вы не запрашивали — никому не сообщайте, пароль не изменится (IP: {ip}).",
+    "en": "🔑 Cora password reset code: {code}\nValid for 5 minutes. If you didn't ask for it, don't share it — your password stays the same (IP: {ip}).",
+}
+
+RESET_DONE_TEXTS = {
+    "uz": "✅ Cora parolingiz Telegram kodi orqali yangilandi. Barcha qurilmalardan chiqarildingiz.\nBu siz bo'lmasangiz, darhol admin bilan bog'laning (IP: {ip}, {device}).",
+    "tg": "✅ Пароли Cora бо рамзи Telegram нав шуд. Аз ҳамаи дастгоҳҳо баромадед.\nАгар ин шумо набошед, фавран ба админ муроҷиат кунед (IP: {ip}, {device}).",
+    "ru": "✅ Пароль Cora изменён по коду из Telegram. Все устройства вышли из аккаунта.\nЕсли это были не вы — срочно свяжитесь с админом (IP: {ip}, {device}).",
+    "en": "✅ Your Cora password was reset with a Telegram code. All devices were signed out.\nIf this wasn't you, contact an admin right away (IP: {ip}, {device}).",
+}
+
+NEW_DEVICE_TEXTS = {
+    "uz": "⚠️ Cora'ga yangi qurilmadan kirildi: {device} (IP: {ip}).\nBu siz bo'lmasangiz: Xavfsizlik bo'limida sessiyani tugating va parolni almashtiring.",
+    "tg": "⚠️ Ба Cora аз дастгоҳи нав ворид шуданд: {device} (IP: {ip}).\nАгар ин шумо набошед: дар бахши Амният сессияро қатъ кунед ва паролро иваз кунед.",
+    "ru": "⚠️ Вход в Cora с нового устройства: {device} (IP: {ip}).\nЕсли это не вы: завершите сеанс в разделе «Безопасность» и смените пароль.",
+    "en": "⚠️ New device signed in to Cora: {device} (IP: {ip}).\nIf this wasn't you: end the session under Security and change your password.",
+}
+
+PASSWORD_CHANGED_TEXTS = {
+    "uz": "🔒 Cora parolingiz o'zgartirildi ({device}, IP: {ip}). Bu siz bo'lmasangiz, darhol admin bilan bog'laning.",
+    "tg": "🔒 Пароли Cora иваз шуд ({device}, IP: {ip}). Агар ин шумо набошед, фавран ба админ муроҷиат кунед.",
+    "ru": "🔒 Пароль Cora изменён ({device}, IP: {ip}). Если это были не вы — срочно свяжитесь с админом.",
+    "en": "🔒 Your Cora password was changed ({device}, IP: {ip}). If this wasn't you, contact an admin right away.",
+}
+
+
+async def start_challenge(session: AsyncSession, user: User, ip: str | None, ua: str | None,
+                          purpose: str = "login") -> LoginChallenge:
     cid = secrets.token_urlsafe(32)
     code = f"{secrets.randbelow(1_000_000):06d}"
     ch = LoginChallenge(id=cid, user_id=user.id, code_hash=_hash_code(cid, code), expires_at=utcnow() + CODE_TTL,
-                        ip=ip, user_agent=ua)
+                        ip=ip, user_agent=ua, purpose=purpose)
     session.add(ch)
-    _send_code(session, user, code, ip)
+    _send_code(session, user, code, ip, purpose)
     return ch
+
+
+async def reset_rate(session: AsyncSession, login: str, ip: str | None) -> int:
+    """Seconds to wait before another reset code may be sent for this login or from this address; 0 when free."""
+    window = timedelta(minutes=int(await get_value(session, "lockout_minutes") or 15))
+    now = utcnow()
+    rows = (await session.scalars(select(LoginAttempt.created_at).where(
+        LoginAttempt.login == login, LoginAttempt.reason == "reset_sent", LoginAttempt.created_at > now - window)
+        .order_by(LoginAttempt.created_at.desc()).limit(RESET_PER_LOGIN))).all()
+    if len(rows) >= RESET_PER_LOGIN:
+        return max(1, int((rows[-1] + window - now).total_seconds()))
+    if ip:
+        n = await session.scalar(select(func.count()).select_from(LoginAttempt).where(
+            LoginAttempt.ip == ip, LoginAttempt.reason == "reset_sent", LoginAttempt.created_at > now - window))
+        if (n or 0) >= RESET_PER_IP:
+            return int(window.total_seconds())
+    return 0
+
+
+def new_reset_token(ch: LoginChallenge) -> str:
+    """After the code is accepted: a fresh one-time secret, valid a few minutes, to set the new password with."""
+    token = secrets.token_urlsafe(32)
+    ch.code_hash, ch.verified_at, ch.expires_at, ch.attempts = _hash_code(ch.id, token), utcnow(), utcnow() + RESET_TTL, 0
+    return token
 
 
 async def resend(session: AsyncSession, ch: LoginChallenge, user: User) -> LoginChallenge:
@@ -160,7 +224,7 @@ async def resend(session: AsyncSession, ch: LoginChallenge, user: User) -> Login
         raise TooManyAttempts("Wait before asking for a new code", details={"retry_after": 30})
     code = f"{secrets.randbelow(1_000_000):06d}"
     ch.code_hash, ch.sent_at, ch.expires_at, ch.attempts = _hash_code(ch.id, code), utcnow(), utcnow() + CODE_TTL, 0
-    _send_code(session, user, code, ch.ip)
+    _send_code(session, user, code, ch.ip, ch.purpose)
     return ch
 
 

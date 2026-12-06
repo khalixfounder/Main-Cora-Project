@@ -122,3 +122,6 @@ class LoginChallenge(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ip: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(300))
+    # "login" (second step after the password) or "reset" (forgotten password); one never answers the other
+    purpose: Mapped[str] = mapped_column(String(16), default="login", server_default="login")
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

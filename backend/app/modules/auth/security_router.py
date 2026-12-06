@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -78,7 +78,7 @@ async def end_other_sessions(principal: Principal = Depends(get_principal),
 
 
 @router.post("/auth/password")
-async def change_password(data: s.PasswordChange, principal: Principal = Depends(get_principal),
+async def change_password(data: s.PasswordChange, request: Request, principal: Principal = Depends(get_principal),
                           session: AsyncSession = Depends(get_session)) -> dict:
     user = await session.get(User, principal.id, with_for_update=True)
     if not verify_password(data.current_password, user.password_hash):
@@ -90,6 +90,8 @@ async def change_password(data: s.PasswordChange, principal: Principal = Depends
     user.password_changed_at = utcnow()
     n = await sec.end_sessions(session, user.id, by=user.id, reason="password_change", keep=principal.sid)
     record(session, actor_id=user.id, action="auth.password_change", entity=user, meta={"sessions_ended": n})
+    ip, ua = sec.client_info(request)
+    sec.tg_message(session, user, sec.PASSWORD_CHANGED_TEXTS, ip=ip or "?", device=sec.device_name(ua))
     await session.commit()
     return {"ok": True, "sessions_ended": n}
 

@@ -30,7 +30,7 @@ function ago(iso: string, t: (k: string, v?: Record<string, string | number>) =>
 
 const deviceIcon = (d: string) => (/iPhone|Android|iPad/.test(d) ? "phone" : "globe");
 
-function strength(pw: string, min: number): number {
+export function strength(pw: string, min: number): number {
   let s = 0;
   if (pw.length >= min) s++;
   if (/[a-zа-я]/i.test(pw) && /\d/.test(pw)) s++;
@@ -133,7 +133,7 @@ function SessionRow({ s, onEnd, showUser }: { s: Sess; onEnd?: () => void; showU
   );
 }
 
-const REASON_TONE: Record<string, string> = { ok: "ok", bad_password: "bad", "2fa_bad": "bad", locked: "bad", inactive: "bad", "2fa_sent": "info", unlock: "info" };
+const REASON_TONE: Record<string, string> = { ok: "ok", bad_password: "bad", "2fa_bad": "bad", locked: "bad", inactive: "bad", "2fa_sent": "info", unlock: "info", reset_sent: "info", reset_bad: "bad", reset: "ok" };
 
 function Attempts({ items, showLogin }: { items: Attempt[]; showLogin?: boolean }) {
   const { t } = useI18n();

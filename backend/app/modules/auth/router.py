@@ -1,4 +1,5 @@
 import re
+import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -81,6 +82,7 @@ async def _finish_login(session: AsyncSession, user: User, ip: str | None, ua: s
         await notify(session, user_id=user.id, type="security.new_device", title="Новый вход в Cora",
                      body=f"{sec.device_name(ua)} · {ip or '?'}", params={"device": sec.device_name(ua), "ip": ip or "?"},
                      entity_type="user", entity_id=user.id)
+        sec.tg_message(session, user, sec.NEW_DEVICE_TEXTS, device=sec.device_name(ua), ip=ip or "?")
     await session.commit()
     return s.LoginOut(**tokens.model_dump())
 
@@ -114,9 +116,10 @@ async def login(data: s.LoginIn, request: Request, session: AsyncSession = Depen
     return await _finish_login(session, user, ip, ua, twofa=False)
 
 
-async def _challenge(session: AsyncSession, cid: str) -> tuple[LoginChallenge, User]:
+async def _challenge(session: AsyncSession, cid: str, purpose: str = "login") -> tuple[LoginChallenge, User]:
     ch = await session.get(LoginChallenge, cid, with_for_update=True)
-    if ch is None or ch.used_at is not None or ch.expires_at < utcnow() or ch.attempts >= sec.CODE_ATTEMPTS:
+    if (ch is None or ch.purpose != purpose or ch.used_at is not None or ch.expires_at < utcnow()
+            or ch.attempts >= sec.CODE_ATTEMPTS):
         raise AuthError("The code has expired, sign in again", code="code_expired")
     user = await session.get(User, ch.user_id)
     if user is None or not user.is_active:
@@ -144,6 +147,97 @@ async def login_code_resend(data: s.ChallengeIn, session: AsyncSession = Depends
     await sec.resend(session, ch, user)
     await session.commit()
     return {"ok": True, "expires_at": ch.expires_at, "hint": sec.tg_hint(user)}
+
+
+# ------------------------------------------------ forgotten password: a one-time code from the Cora bot
+async def _find_login(session: AsyncSession, login_value: str) -> User | None:
+    key = login_value.strip().lower()
+    return await session.scalar(
+        select(User).where(or_(func.lower(User.email) == key, User.phone.in_(_phone_variants(login_value)))))
+
+
+def _login_key(user: User) -> str:
+    return (user.email or user.phone or str(user.id)).lower()[:254]
+
+
+@auth_router.post("/password/forgot")
+async def forgot_password(data: s.ForgotIn, request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    """Send a reset code to the user's Telegram. The answer is the same whether or not the login exists,
+    so the form can't be used to find out who works here."""
+    ip, ua = sec.client_info(request)
+    key = data.login.strip().lower()[:254]
+    wait = await sec.reset_rate(session, key, ip)
+    if wait:
+        raise sec.TooManyAttempts("Too many reset requests, try again later", details={"retry_after": wait})
+    user = await _find_login(session, data.login)
+    expires = utcnow() + sec.CODE_TTL
+    cid = None
+    if user is not None and user.is_active and user.tg_id:
+        ch = await sec.start_challenge(session, user, ip, ua, purpose="reset")
+        cid, expires = ch.id, ch.expires_at
+        record(session, actor_id=user.id, action="auth.reset_requested", entity=user,
+               meta={"ip": ip, "device": sec.device_name(ua)})
+    session.add(LoginAttempt(login=key, user_id=user.id if user else None, ip=ip, user_agent=ua, success=False,
+                             reason="reset_sent"))
+    await session.commit()
+    return {"challenge": cid or secrets.token_urlsafe(32), "via": "telegram", "expires_at": expires.isoformat()}
+
+
+@auth_router.post("/password/forgot/verify")
+async def forgot_verify(data: s.CodeIn, request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    """The code from Telegram is right: hand back a one-time token to set the new password with."""
+    ip, ua = sec.client_info(request)
+    ch = await session.get(LoginChallenge, data.challenge, with_for_update=True)
+    usable = (ch is not None and ch.purpose == "reset" and ch.used_at is None and ch.verified_at is None
+              and ch.expires_at > utcnow() and ch.attempts < sec.CODE_ATTEMPTS)
+    if not usable:
+        # unknown, used or worn out: answer like a wrong code so nothing is learnt from the difference
+        raise AuthError("Wrong code", code="invalid_code")
+    user = await session.get(User, ch.user_id)
+    if not sec.code_ok(ch, data.code) or user is None or not user.is_active:
+        ch.attempts += 1
+        await session.commit()
+        if user is not None:
+            await sec.note_attempt(_login_key(user), user.id, ip, ua, False, "reset_bad")
+        raise AuthError("Wrong code", code="invalid_code")
+    token = sec.new_reset_token(ch)
+    await session.commit()
+    return {"reset_token": token, "expires_at": ch.expires_at.isoformat(),
+            "password_min_length": await get_value(session, "password_min_length"), "name": user.full_name}
+
+
+@auth_router.post("/password/reset")
+async def reset_password(data: s.ResetIn, request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    ip, ua = sec.client_info(request)
+    ch = await session.get(LoginChallenge, data.challenge, with_for_update=True)
+    if (ch is None or ch.purpose != "reset" or ch.verified_at is None or ch.used_at is not None
+            or ch.expires_at < utcnow() or ch.attempts >= sec.CODE_ATTEMPTS):
+        raise AuthError("The reset link has expired, start again", code="code_expired")
+    if not sec.code_ok(ch, data.reset_token):
+        ch.attempts += 1
+        await session.commit()
+        raise AuthError("The reset link has expired, start again", code="code_expired")
+    user = await session.get(User, ch.user_id, with_for_update=True)
+    if user is None or not user.is_active:
+        raise AuthError("User inactive", code="user_inactive")
+    if verify_password(data.new_password, user.password_hash):
+        raise BusinessRuleError("The new password is the same as the old one", code="same_password")
+    await sec.check_password(session, data.new_password, user)
+    now = utcnow()
+    user.password_hash = hash_password(data.new_password)
+    user.password_changed_at = now
+    ch.used_at = now
+    # any other code still out there for this user stops working
+    await session.execute(LoginChallenge.__table__.update().where(
+        LoginChallenge.user_id == user.id, LoginChallenge.used_at.is_(None)).values(used_at=now))
+    n = await sec.end_sessions(session, user.id, by=user.id, reason="password_reset")
+    session.add(LoginAttempt(login=_login_key(user), user_id=user.id, ip=ip, user_agent=ua, success=True,
+                             reason="reset"))  # also lifts a lockout
+    record(session, actor_id=user.id, action="auth.password_reset", entity=user,
+           meta={"ip": ip, "device": sec.device_name(ua), "sessions_ended": n, "via": "telegram"})
+    sec.tg_message(session, user, sec.RESET_DONE_TEXTS, ip=ip or "?", device=sec.device_name(ua))
+    await session.commit()
+    return {"ok": True}
 
 
 @auth_router.post("/refresh", response_model=s.TokenPair)

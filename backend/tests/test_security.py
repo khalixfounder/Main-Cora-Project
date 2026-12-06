@@ -93,3 +93,67 @@ async def test_new_device_alert(client, admin):
     items = notes["items"] if isinstance(notes, dict) else notes
     assert any(n["type"] == "security.new_device" for n in items)
     assert sec.device_name("Mozilla Firefox/2 Android") == "Firefox · Android"
+
+
+async def test_forgot_password_by_telegram_code(client, admin):
+    user = await create_user("Ali", "ali@cora.uz", roles=["sales"])
+    await set_tg(user.id, 777)
+    h_old = await login(client, "ali@cora.uz")
+    # an unknown login gets the same kind of answer: nothing to learn from the form
+    ghost = await client.post("/auth/password/forgot", json={"login": "nobody@cora.uz"})
+    assert ghost.status_code == 200 and set(ghost.json()) == {"challenge", "via", "expires_at"}
+    assert (await client.post("/auth/password/forgot/verify",
+                              json={"challenge": ghost.json()["challenge"], "code": "123456"})).status_code == 401
+
+    r = (await client.post("/auth/password/forgot", json={"login": "ALI@cora.uz"})).json()
+    code = await _code_sent()
+    async with SessionLocal() as s:
+        cmd = await s.scalar(select(BotCommand).where(BotCommand.action == "staff_dm").order_by(BotCommand.id.desc()))
+    assert cmd.payload["tg_id"] == 777
+    # a reset code never signs anyone in, a login challenge never resets a password
+    assert (await client.post("/auth/login/2fa", json={"challenge": r["challenge"], "code": code})).status_code == 401
+    wrong = "000000" if code != "000000" else "111111"
+    bad = await client.post("/auth/password/forgot/verify", json={"challenge": r["challenge"], "code": wrong})
+    assert bad.status_code == 401 and bad.json()["error"]["code"] == "invalid_code"
+    ok = (await client.post("/auth/password/forgot/verify", json={"challenge": r["challenge"], "code": code})).json()
+    token = ok["reset_token"]
+    # the code is spent once accepted
+    assert (await client.post("/auth/password/forgot/verify",
+                              json={"challenge": r["challenge"], "code": code})).status_code == 401
+    weak = await client.post("/auth/password/reset", json={"challenge": r["challenge"], "reset_token": token,
+                                                           "new_password": "abcdefgh"})
+    assert weak.status_code == 422 and weak.json()["error"]["code"] == "weak_password"
+    forged = await client.post("/auth/password/reset", json={"challenge": r["challenge"], "reset_token": "x" * 43,
+                                                             "new_password": "Yangi2026parol"})
+    assert forged.status_code == 401
+    done = await client.post("/auth/password/reset", json={"challenge": r["challenge"], "reset_token": token,
+                                                           "new_password": "Yangi2026parol"})
+    assert done.status_code == 200, done.text
+    assert (await client.post("/auth/password/reset", json={"challenge": r["challenge"], "reset_token": token,
+                                                            "new_password": "Boshqa2026parol"})).status_code == 401
+    # old devices are out, the old password is dead, the new one works, Telegram was told
+    assert (await client.get("/auth/me", headers=h_old)).status_code == 401
+    assert (await client.post("/auth/login", json={"login": "ali@cora.uz", "password": PASSWORD})).status_code == 401
+    assert (await client.post("/auth/login", json={"login": "ali@cora.uz", "password": "Yangi2026parol"})).status_code == 200
+    async with SessionLocal() as s:
+        last = await s.scalar(select(BotCommand).where(BotCommand.action == "staff_dm").order_by(BotCommand.id.desc()))
+    assert "✅" in last.payload["text"] or "⚠️" in last.payload["text"]
+
+
+async def test_forgot_password_is_rate_limited(client, admin):
+    user = await create_user("Ali", "ali@cora.uz", roles=["sales"])
+    await set_tg(user.id, 778)
+    for _ in range(sec.RESET_PER_LOGIN):
+        assert (await client.post("/auth/password/forgot", json={"login": "ali@cora.uz"})).status_code == 200
+    r = await client.post("/auth/password/forgot", json={"login": "ali@cora.uz"})
+    assert r.status_code == 429 and r.json()["error"]["details"]["retry_after"] > 0
+    # brute-forcing a code dies after a few tries
+    async with SessionLocal() as s:
+        from app.modules.auth.models import LoginChallenge
+        ch = await s.scalar(select(LoginChallenge).where(LoginChallenge.purpose == "reset")
+                            .order_by(LoginChallenge.sent_at.desc()))
+    code = await _code_sent()
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(sec.CODE_ATTEMPTS):
+        await client.post("/auth/password/forgot/verify", json={"challenge": ch.id, "code": wrong})
+    assert (await client.post("/auth/password/forgot/verify", json={"challenge": ch.id, "code": code})).status_code == 401
