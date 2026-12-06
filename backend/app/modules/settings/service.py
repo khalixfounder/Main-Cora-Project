@@ -10,14 +10,13 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
     "trial_days": (14, int, "Tekin sinov muddati, kun"),
     "payment_reminder_days": (3, int, "To'lov muddatiga necha kun qolganda eslatiladi"),
     "attach_days": (90, int, "Mijozni hamkorga biriktirish muddati, kun (M4)"),
-    "default_currency": ("UZS", str, "Asosiy valyuta"),
+    "default_currency": ("TJS", str, "Asosiy valyuta"),
     "partners_enabled": (False, bool, "Hamkorlar moduli (M4) yoqilganmi"),
     "amo_sync_mode": ("off", str, "amoCRM rejimi: off | import | sync"),
     "regions": (
         [
-            "Toshkent shahri", "Toshkent viloyati", "Andijon", "Buxoro", "Farg'ona",
-            "Jizzax", "Xorazm", "Namangan", "Navoiy", "Qashqadaryo",
-            "Qoraqalpog'iston", "Samarqand", "Sirdaryo", "Surxondaryo",
+            "Душанбе", "Согдийская область", "Хатлонская область",
+            "Районы республиканского подчинения", "ГБАО",
         ],
         list,
         "Viloyatlar ro'yxati",

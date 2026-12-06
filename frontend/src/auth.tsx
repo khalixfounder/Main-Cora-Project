@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, tokens } from "./api";
+import { LANGS, useI18n, type Lang } from "./i18n";
 import type { Me, Settings, User } from "./types";
 
 type AuthState = {
@@ -22,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [users, setUsers] = useState<User[]>([]);
+  const { lang, setLang } = useI18n();
 
   const reloadSettings = useCallback(async () => {
     setSettings(await api.get<Settings>("/settings"));
@@ -36,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loadMe = useCallback(async () => {
+  const loadMe = useCallback(async (fromLogin = false) => {
     if (!tokens.access) {
       setMe(null);
       setReady(true);
@@ -44,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const data = await api.get<Me>("/auth/me");
+      const saved = data.user.language as Lang;
+      if (!fromLogin && LANGS.some((l) => l.code === saved)) setLang(saved);
       setMe(data);
       await Promise.all([reloadSettings(), data.permissions["users.view"] ? reloadUsers() : Promise.resolve()]);
     } catch {
@@ -51,7 +55,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setReady(true);
     }
-  }, [reloadSettings, reloadUsers]);
+  }, [reloadSettings, reloadUsers, setLang]);
+
+  // Keep the profile's language in step with the switcher.
+  useEffect(() => {
+    if (me && me.user.language !== lang) {
+      api.patch("/auth/me", { language: lang }).catch(() => undefined);
+      setMe({ ...me, user: { ...me.user, language: lang } });
+    }
+  }, [lang, me]);
 
   useEffect(() => {
     loadMe();
@@ -64,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (login: string, password: string) => {
       const t = await api.post<{ access_token: string; refresh_token: string }>("/auth/login", { login, password });
       tokens.set(t.access_token, t.refresh_token);
-      await loadMe();
+      await loadMe(true);
     },
     [loadMe],
   );

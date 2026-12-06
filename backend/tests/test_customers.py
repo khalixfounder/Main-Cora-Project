@@ -148,8 +148,8 @@ async def test_revenue_and_mrr_report(client, admin):
     c = (await client.post("/customers", json={"business_name": "E", "tariff_id": tariff["id"]}, headers=h)).json()
     await client.post(f"/customers/{c['id']}/payments", json={"amount": "1200000", "confirm": True}, headers=h)
     report = (await client.get("/reports/subscriptions", headers=h)).json()
-    assert report["revenue"] == {"UZS": "1200000.00"}
-    assert report["mrr"] == {"UZS": "200000.00"}
+    assert report["revenue"] == {"TJS": "1200000.00"}
+    assert report["mrr"] == {"TJS": "200000.00"}
     assert report["payments_count"] == 1
 
 

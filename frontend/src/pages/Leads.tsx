@@ -3,12 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
-import { daysLabel, SOURCES } from "../format";
+import { daysLabel, sourceLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
+import { useI18n } from "../i18n";
 import type { Board, Lead, Pipeline } from "../types";
 
 export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => void; onSaved: (l: Lead) => void }) {
   const { settings, users, me, can } = useAuth();
+  const { t } = useI18n();
   const [f, setF] = useState({
     title: lead?.title ?? "",
     contact_name: lead?.contact_name ?? "",
@@ -39,53 +41,53 @@ export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () 
     if (lead && !body.title) delete body.title;
     const saved = await run(
       () => (lead ? api.patch<Lead>(`/leads/${lead.id}`, body) : api.post<Lead>("/leads", body)),
-      lead ? "Saqlandi" : "Lid qo'shildi",
+      lead ? t("common.saved") : t("lead.added"),
     );
     if (saved) onSaved(saved);
   };
 
   return (
-    <Modal wide title={lead ? "Lidni tahrirlash" : "Yangi lid"} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Bekor qilish</button><button className="btn primary" form="lead-form" disabled={busy}>Saqlash</button></>}>
+    <Modal wide title={lead ? t("lead.edit") : t("lead.new")} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t("common.cancel")}</button><button className="btn primary" form="lead-form" disabled={busy}>{t("common.save")}</button></>}>
       <form id="lead-form" className="form-grid" onSubmit={submit}>
-        <Field label="Kompaniya / do'kon">
+        <Field label={t("lead.company")}>
           <input className="input" value={f.company} onChange={set("company")} autoFocus />
         </Field>
-        <Field label="Kontakt shaxs">
+        <Field label={t("lead.contact")}>
           <input className="input" value={f.contact_name} onChange={set("contact_name")} />
         </Field>
-        <Field label="Telefon">
-          <input className="input" value={f.phone} onChange={set("phone")} placeholder="+998…" />
+        <Field label={t("f.phone")}>
+          <input className="input" value={f.phone} onChange={set("phone")} placeholder="+992…" />
         </Field>
-        <Field label="Sarlavha" hint="Bo'sh bo'lsa, kompaniya nomi olinadi">
+        <Field label={t("lead.title")} hint={t("lead.title.hint")}>
           <input className="input" value={f.title} onChange={set("title")} />
         </Field>
-        <Field label="Manba">
+        <Field label={t("lead.source")}>
           <select className="input" value={f.source} onChange={set("source")}>
-            {(settings?.lead_sources ?? Object.keys(SOURCES)).map((s) => <option key={s} value={s}>{SOURCES[s] ?? s}</option>)}
+            {(settings?.lead_sources ?? ["call", "manual"]).map((s) => <option key={s} value={s}>{sourceLabel(s)}</option>)}
           </select>
         </Field>
-        <Field label="Viloyat">
+        <Field label={t("f.region")}>
           <select className="input" value={f.region} onChange={set("region")}>
             <option value="">—</option>
             {settings?.regions.map((r) => <option key={r}>{r}</option>)}
           </select>
         </Field>
-        <Field label="Qiziqish (mahsulot)">
+        <Field label={t("lead.interest")}>
           <select className="input" value={f.product_interest} onChange={set("product_interest")}>
             <option value="">—</option>
             {settings?.products.map((p) => <option key={p}>{p}</option>)}
           </select>
         </Field>
-        <Field label="Mas'ul">
+        <Field label={t("col.responsible")}>
           <select className="input" value={f.responsible_id} onChange={set("responsible_id")} disabled={!can("leads.assign")}>
-            {!lead && <option value="">Men ({me?.user.full_name})</option>}
+            {!lead && <option value="">{t("common.me")} ({me?.user.full_name})</option>}
             {users.filter((u) => u.is_active).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
           </select>
         </Field>
         {!lead && (
-          <Field label="Birinchi izoh" full>
-            <textarea className="input" value={f.note} onChange={set("note")} placeholder="Nima so'radi, qachon qayta bog'lanish kerak…" />
+          <Field label={t("lead.firstNote")} full>
+            <textarea className="input" value={f.note} onChange={set("note")} placeholder={t("lead.firstNote.ph")} />
           </Field>
         )}
       </form>
@@ -95,6 +97,7 @@ export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () 
 
 export default function LeadsPage() {
   const { can, users, userName } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const pipelines = useApi<Pipeline[]>("/pipelines");
   const [pipelineId, setPipelineId] = useState<number | null>(null);
@@ -143,23 +146,23 @@ export default function LeadsPage() {
     <>
       <div className="page-head">
         <div className="grow">
-          <h1>Lidlar</h1>
-          <div className="sub">Kartochkani bosqichdan bosqichga sudrab o'tkazing</div>
+          <h1>{t("nav.leads")}</h1>
+          <div className="sub">{t("leads.sub")}</div>
         </div>
         {pipelines.data && pipelines.data.length > 1 && (
           <select className="input" style={{ width: "auto" }} value={pipelineId ?? ""} onChange={(e) => setPipelineId(Number(e.target.value))}>
             {pipelines.data.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
-        <input className="input" style={{ width: 220 }} placeholder="Qidirish…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input" style={{ width: 220 }} placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
         {users.length > 0 && (
           <select className="input" style={{ width: "auto" }} value={responsible} onChange={(e) => setResponsible(e.target.value)}>
-            <option value="">Barcha mas'ullar</option>
+            <option value="">{t("filter.allResponsible")}</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
           </select>
         )}
         {can("leads.create") && (
-          <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Yangi lid</button>
+          <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> {t("lead.new")}</button>
         )}
       </div>
 
@@ -185,21 +188,21 @@ export default function LeadsPage() {
                       {l.product_interest && <span className="pill">{l.product_interest}</span>}
                     </div>
                     <div className="m">
-                      <span>{SOURCES[l.source] ?? l.source}</span>
+                      <span>{sourceLabel(l.source)}</span>
                       {l.region && <span>{l.region}</span>}
                       <span>{userName(l.responsible_id)}</span>
                     </div>
-                    {l.last_touch_at && <div className="m">Oxirgi aloqa: {daysLabel(l.last_touch_at).replace("o'tdi", "oldin")}</div>}
+                    {l.last_touch_at && <div className="m">{t("lead.lastTouch")}: {daysLabel(l.last_touch_at)}</div>}
                   </div>
                 ))}
-                {col.leads.length === 0 && <div className="small muted" style={{ textAlign: "center", padding: 12 }}>Bo'sh</div>}
-                {col.total > col.leads.length && <div className="small muted" style={{ textAlign: "center" }}>+{col.total - col.leads.length} ta</div>}
+                {col.leads.length === 0 && <div className="small muted" style={{ textAlign: "center", padding: 12 }}>{t("common.empty")}</div>}
+                {col.total > col.leads.length && <div className="small muted" style={{ textAlign: "center" }}>{t("leads.more", { n: col.total - col.leads.length })}</div>}
               </div>
             </div>
           ))}
         </div>
       )}
-      {pipelines.data?.length === 0 && <Empty>Voronka yo'q. Sozlamalarda yarating.</Empty>}
+      {pipelines.data?.length === 0 && <Empty>{t("leads.noPipeline")}</Empty>}
       {adding && <LeadForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); board.reload(); }} />}
     </>
   );

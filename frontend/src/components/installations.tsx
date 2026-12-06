@@ -2,7 +2,8 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, PROVIDERS, toDateInput } from "../format";
+import { daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, PROVIDER_KEYS, toDateInput } from "../format";
+import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
 import { Field, Modal, SubBadge, useAction } from "./ui";
@@ -43,6 +44,7 @@ export function InstallationForm({ customer, onClose, onSaved }: {
   customer?: Customer; onClose: () => void; onSaved: (c: Customer) => void;
 }) {
   const { settings, users, me, can } = useAuth();
+  const { t } = useI18n();
   const [f, setF] = useState<FormState>(() => toForm(customer));
   const { busy, run } = useAction();
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -57,10 +59,10 @@ export function InstallationForm({ customer, onClose, onSaved }: {
       if (f.next_payment_at !== toDateInput(customer.next_payment_at)) {
         payload.next_payment_at = fromDateInput(f.next_payment_at);
       }
-      const saved = await run(() => api.patch<Customer>(`/customers/${customer.id}`, payload), "Saqlandi");
+      const saved = await run(() => api.patch<Customer>(`/customers/${customer.id}`, payload), t("common.saved"));
       if (saved) onSaved(saved);
     } else {
-      const saved = await run(() => api.post<Customer>("/customers", payload), "Ustanovka qo'shildi");
+      const saved = await run(() => api.post<Customer>("/customers", payload), t("inst.added"));
       if (saved) onSaved(saved);
     }
   };
@@ -76,77 +78,77 @@ export function InstallationForm({ customer, onClose, onSaved }: {
   const userOptions = activeUsers.length ? activeUsers : me ? [me.user] : [];
 
   return (
-    <Modal wide title={customer ? "Ustanovkani tahrirlash" : "Yangi ustanovka"} onClose={onClose}
+    <Modal wide title={customer ? t("inst.edit") : t("inst.new")} onClose={onClose}
       footer={
         <>
-          <button className="btn" onClick={onClose}>Bekor qilish</button>
-          <button className="btn primary" form="installation-form" disabled={busy}>Saqlash</button>
+          <button className="btn" onClick={onClose}>{t("common.cancel")}</button>
+          <button className="btn primary" form="installation-form" disabled={busy}>{t("common.save")}</button>
         </>
       }>
       <form id="installation-form" className="form-grid" onSubmit={submit}>
-        <Field label="Biznes nomi" required full>
+        <Field label={t("f.businessName")} required full>
           <input className="input" value={f.business_name} onChange={set("business_name")} required autoFocus
-            placeholder="Masalan: Baraka Market" />
+            placeholder={t("f.businessName.ph")} />
         </Field>
-        <Field label="Egasi (F.I.Sh.)">
+        <Field label={t("f.ownerName")}>
           <input className="input" value={f.owner_name} onChange={set("owner_name")} />
         </Field>
-        <Field label="Telefon">
-          <input className="input" value={f.phone} onChange={set("phone")} placeholder="+998 90 123 45 67" />
+        <Field label={t("f.phone")}>
+          <input className="input" value={f.phone} onChange={set("phone")} placeholder="+992 90 123 45 67" />
         </Field>
-        <Field label="Viloyat">
+        <Field label={t("f.region")}>
           <select className="input" value={f.region} onChange={set("region")}>
             <option value="">—</option>
             {settings?.regions.map((r) => <option key={r}>{r}</option>)}
           </select>
         </Field>
-        <Field label="Manzil">
+        <Field label={t("f.address")}>
           <input className="input" value={f.address} onChange={set("address")} />
         </Field>
-        <Field label="Mahsulot">
+        <Field label={t("f.product")}>
           <select className="input" value={f.product} onChange={set("product")}>
             <option value="">—</option>
             {settings?.products.map((p) => <option key={p}>{p}</option>)}
           </select>
         </Field>
-        <Field label="Biznes turi">
-          <input className="input" value={f.business_type} onChange={set("business_type")} placeholder="Do'kon, dorixona, kafe…" />
+        <Field label={t("f.businessType")}>
+          <input className="input" value={f.business_type} onChange={set("business_type")} placeholder={t("f.businessType.ph")} />
         </Field>
-        <Field label="Ustanovka sanasi" required
-          hint={!customer && trialEnd ? `Sinov muddati (${trialDays} kun) ${fmtDate(trialEnd)} gacha` : undefined}>
+        <Field label={t("f.installedAt")} required
+          hint={!customer && trialEnd ? t("f.trialHint", { days: trialDays, date: fmtDate(trialEnd) }) : undefined}>
           <input className="input" type="date" value={f.installed_at} onChange={set("installed_at")} required />
         </Field>
         {customer && (
-          <Field label="Keyingi to'lov sanasi" hint="Faqat xatoni tuzatish uchun o'zgartiring">
+          <Field label={t("f.nextPayment")} hint={t("f.nextPayment.hint")}>
             <input className="input" type="date" value={f.next_payment_at} onChange={set("next_payment_at")} />
           </Field>
         )}
-        <Field label="Kassa / qurilmalar soni">
+        <Field label={t("f.devices")}>
           <input className="input" type="number" min={0} value={f.devices_count} onChange={set("devices_count")} />
         </Field>
-        <Field label="Filiallar soni">
+        <Field label={t("f.branches")}>
           <input className="input" type="number" min={0} value={f.branches_count} onChange={set("branches_count")} />
         </Field>
-        <Field label="O'rnatgan xodim">
+        <Field label={t("f.installedBy")}>
           <select className="input" value={f.installed_by_id} onChange={set("installed_by_id")}>
-            <option value="">{customer ? "—" : "Men"}</option>
+            <option value="">{customer ? "—" : t("common.me")}</option>
             {userOptions.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
           </select>
         </Field>
-        <Field label="Mas'ul xodim">
+        <Field label={t("f.responsible")}>
           <select className="input" value={f.attached_user_id} onChange={set("attached_user_id")}
             disabled={!!customer && !can("customers.edit")}>
-            {!customer && <option value="">Men</option>}
+            {!customer && <option value="">{t("common.me")}</option>}
             {userOptions.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
           </select>
         </Field>
-        <Field label="Bito ID">
+        <Field label={t("f.bitoId")}>
           <input className="input" value={f.bito_id} onChange={set("bito_id")} />
         </Field>
-        <Field label="Telegram ID">
+        <Field label={t("f.tgId")}>
           <input className="input" value={f.tg_id} onChange={set("tg_id")} inputMode="numeric" />
         </Field>
-        <Field label="Izoh" full>
+        <Field label={t("f.notes")} full>
           <textarea className="input" value={f.notes} onChange={set("notes")} />
         </Field>
       </form>
@@ -170,8 +172,9 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   customer: Customer; onClose: () => void; onSaved: (p: Payment) => void;
 }) {
   const { can } = useAuth();
+  const { t } = useI18n();
   const tariffs = useApi<Tariff[]>("/tariffs");
-  const plans = (tariffs.data ?? []).filter((t) => t.months > 0 && !t.is_trial);
+  const plans = (tariffs.data ?? []).filter((x) => x.months > 0 && !x.is_trial);
   const [tariffId, setTariffId] = useState<number | null>(customer.tariff_id);
   const [amount, setAmount] = useState("");
   const [provider, setProvider] = useState("manual");
@@ -183,9 +186,9 @@ export function PaymentModal({ customer, onClose, onSaved }: {
 
   const plan = plans.find((p) => p.id === tariffId) ?? null;
 
-  const pick = (t: Tariff) => {
-    setTariffId(t.id);
-    if (Number(t.price) > 0) setAmount(String(Number(t.price)));
+  const pick = (tr: Tariff) => {
+    setTariffId(tr.id);
+    if (Number(tr.price) > 0) setAmount(String(Number(tr.price)));
   };
 
   const newDue = useMemo(() => {
@@ -209,68 +212,68 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           note: note || null,
           confirm,
         }),
-      confirm ? "To'lov qabul qilindi, obuna uzaytirildi" : "To'lov kiritildi, tasdiqlash kutilmoqda",
+      confirm ? t("pay.accepted") : t("pay.pendingSaved"),
     );
     if (p) onSaved(p);
   };
 
   return (
-    <Modal wide title={`Obuna to'lovi — ${customer.business_name}`} onClose={onClose}
+    <Modal wide title={t("pay.modalTitle", { name: customer.business_name })} onClose={onClose}
       footer={
         <>
-          <button className="btn" onClick={onClose}>Bekor qilish</button>
+          <button className="btn" onClick={onClose}>{t("common.cancel")}</button>
           <button className="btn primary" form="payment-form" disabled={busy || !plan || !amount}>
-            {confirm ? "Qabul qilish" : "Kiritish"}
+            {confirm ? t("pay.accept") : t("pay.enter")}
           </button>
         </>
       }>
       <form id="payment-form" className="stack" onSubmit={submit}>
         <div>
-          <div className="field"><span>Obuna muddati</span></div>
+          <div className="field"><span>{t("pay.period")}</span></div>
           <div className="plans" style={{ marginTop: 6 }}>
-            {plans.map((t) => (
-              <button type="button" key={t.id} className={`plan${t.id === tariffId ? " selected" : ""}`} onClick={() => pick(t)}>
-                <div className="m">{t.months}</div>
-                <div className="small muted">oy</div>
-                <div className="p">{Number(t.price) > 0 ? fmtMoney(t.price, t.currency) : "narx kiritilmagan"}</div>
+            {plans.map((tr) => (
+              <button type="button" key={tr.id} className={`plan${tr.id === tariffId ? " selected" : ""}`} onClick={() => pick(tr)}>
+                <div className="m">{tr.months}</div>
+                <div className="small muted">{t("common.monthsShort")}</div>
+                <div className="p">{Number(tr.price) > 0 ? fmtMoney(tr.price, tr.currency) : t("pay.noPrice")}</div>
               </button>
             ))}
           </div>
-          {plans.length === 0 && <div className="muted small">Tariflar yo'q. Sozlamalar → Tariflar bo'limida qo'shing.</div>}
+          {plans.length === 0 && <div className="muted small">{t("pay.noTariffs")}</div>}
         </div>
         <div className="form-grid">
-          <Field label="Summa" required>
+          <Field label={t("pay.amount")} required>
             <input className="input" type="number" min={1} step="any" value={amount} onChange={(e) => setAmount(e.target.value)} required />
           </Field>
-          <Field label="To'lov usuli">
+          <Field label={t("pay.method")}>
             <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
-              {Object.entries(PROVIDERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {PROVIDER_KEYS.map((k) => <option key={k} value={k}>{t(`provider.${k}`)}</option>)}
             </select>
           </Field>
-          <Field label="To'langan sana">
+          <Field label={t("pay.paidAt")}>
             <input className="input" type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
           </Field>
           {provider !== "manual" ? (
-            <Field label="To'lov havolasi">
+            <Field label={t("pay.link")}>
               <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
             </Field>
           ) : <div />}
-          <Field label="Izoh" full>
+          <Field label={t("f.notes")} full>
             <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
         </div>
         {newDue && (
           <div className="card card-pad" style={{ background: "var(--accent-50)", borderColor: "transparent" }}>
-            Hozirgi muddat: <b>{fmtDate(customer.next_payment_at)}</b> → yangi muddat: <b>{fmtDate(newDue)}</b>
+            {t("pay.currentDue")}: <b>{fmtDate(customer.next_payment_at)}</b> → {t("pay.newDue")}: <b>{fmtDate(newDue)}</b>
             {customer.next_payment_at && daysUntil(customer.next_payment_at)! > 0 && (
-              <div className="small muted">Qolgan kunlar saqlanadi: muddat hozirgi sanadan uzaytiriladi.</div>
+              <div className="small muted">{t("pay.keepDays")}</div>
             )}
           </div>
         )}
         {can("payments.confirm") && (
           <label className="check">
             <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
-            Darhol tasdiqlash (obuna shu zahoti uzaytiriladi)
+            {t("pay.confirmNow")}
           </label>
         )}
       </form>
@@ -283,17 +286,18 @@ export function PaymentModal({ customer, onClose, onSaved }: {
 export function CustomerTable({ items, showDue = true }: { items: Customer[]; showDue?: boolean }) {
   const navigate = useNavigate();
   const { userName } = useAuth();
+  const { t } = useI18n();
   return (
     <div className="table-wrap">
       <table className="table">
         <thead>
           <tr>
-            <th>Biznes</th>
-            <th>Telefon</th>
-            <th>Viloyat</th>
-            <th>Holat</th>
-            {showDue && <th>To'lov sanasi</th>}
-            <th>Mas'ul</th>
+            <th>{t("col.business")}</th>
+            <th>{t("f.phone")}</th>
+            <th>{t("f.region")}</th>
+            <th>{t("col.status")}</th>
+            {showDue && <th>{t("col.dueDate")}</th>}
+            <th>{t("col.responsible")}</th>
           </tr>
         </thead>
         <tbody>

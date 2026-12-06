@@ -12,12 +12,12 @@ from app.modules.crm.models import Pipeline, PipelineStage
 from app.modules.customers.models import Tariff
 
 DEFAULT_PIPELINE = [
-    ("Yangi lid", "open", "#94a3b8"),
-    ("Bog'lanildi", "open", "#60a5fa"),
-    ("Demo / uchrashuv", "open", "#a78bfa"),
-    ("Taklif yuborildi", "open", "#f59e0b"),
-    ("Sotildi", "won", "#22c55e"),
-    ("Rad etildi", "lost", "#ef4444"),
+    ("Новый лид", "open", "#94a3b8"),
+    ("Связались", "open", "#60a5fa"),
+    ("Демо / встреча", "open", "#a78bfa"),
+    ("КП отправлено", "open", "#f59e0b"),
+    ("Продано", "won", "#22c55e"),
+    ("Отказ", "lost", "#ef4444"),
 ]
 
 
@@ -45,7 +45,7 @@ async def seed_roles(session: AsyncSession) -> None:
 async def seed_pipeline(session: AsyncSession) -> None:
     if await session.scalar(select(func.count()).select_from(Pipeline)):
         return
-    pipeline = Pipeline(name="Sotuv", is_default=True, position=0)
+    pipeline = Pipeline(name="Продажи", is_default=True, position=0)
     session.add(pipeline)
     await session.flush()
     for i, (name, kind, color) in enumerate(DEFAULT_PIPELINE):
@@ -60,7 +60,7 @@ async def seed_tariffs(session: AsyncSession) -> None:
     if await session.scalar(select(func.count()).select_from(Tariff)):
         return
     for i, months in enumerate(DEFAULT_TARIFF_MONTHS):
-        session.add(Tariff(name=f"{months} oylik", months=months, price=0, currency="UZS", position=i))
+        session.add(Tariff(name=f"{months} мес.", months=months, price=0, currency="TJS", position=i))
 
 
 async def seed_superadmin(session: AsyncSession) -> str | None:

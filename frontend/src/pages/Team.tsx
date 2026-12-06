@@ -4,10 +4,12 @@ import { useAuth } from "../auth";
 import { Badge, Empty, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
 import { fmtDateTime } from "../format";
 import { useApi } from "../hooks";
+import { useI18n } from "../i18n";
 import type { Role, User } from "../types";
 
 function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[]; onClose: () => void; onSaved: () => void }) {
   const { settings, can } = useAuth();
+  const { t } = useI18n();
   const [f, setF] = useState({
     full_name: user?.full_name ?? "",
     email: user?.email ?? "",
@@ -38,30 +40,30 @@ function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[
         await api.post("/users", { ...body, role_ids: can("roles.manage") ? roleIds : [] });
       }
       return true;
-    }, "Saqlandi");
+    }, t("common.saved"));
     if (ok) onSaved();
   };
 
   return (
-    <Modal title={user ? "Xodimni tahrirlash" : "Yangi xodim"} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Bekor qilish</button><button className="btn primary" form="user-form" disabled={busy}>Saqlash</button></>}>
+    <Modal title={user ? t("team.edit") : t("team.new")} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t("common.cancel")}</button><button className="btn primary" form="user-form" disabled={busy}>{t("common.save")}</button></>}>
       <form id="user-form" className="form-grid" onSubmit={submit}>
-        <Field label="F.I.Sh." required full><input className="input" value={f.full_name} onChange={set("full_name")} required autoFocus /></Field>
+        <Field label={t("team.fullName")} required full><input className="input" value={f.full_name} onChange={set("full_name")} required autoFocus /></Field>
         <Field label="Email"><input className="input" type="email" value={f.email} onChange={set("email")} /></Field>
-        <Field label="Telefon"><input className="input" value={f.phone} onChange={set("phone")} /></Field>
-        <Field label={user ? "Yangi parol" : "Parol"} required={!user} hint="Kamida 8 belgi">
+        <Field label={t("f.phone")}><input className="input" value={f.phone} onChange={set("phone")} /></Field>
+        <Field label={user ? t("team.newPassword") : t("login.password")} required={!user} hint={t("team.password.hint")}>
           <input className="input" type="password" value={f.password} onChange={set("password")} required={!user} minLength={8} autoComplete="new-password" />
         </Field>
-        <Field label="Viloyat">
+        <Field label={t("f.region")}>
           <select className="input" value={f.region} onChange={set("region")}>
             <option value="">—</option>
             {settings?.regions.map((r) => <option key={r}>{r}</option>)}
           </select>
         </Field>
-        <Field label="Telegram ID"><input className="input" value={f.tg_id} onChange={set("tg_id")} inputMode="numeric" /></Field>
+        <Field label={t("f.tgId")}><input className="input" value={f.tg_id} onChange={set("tg_id")} inputMode="numeric" /></Field>
         {can("roles.manage") && (
           <div className="field full">
-            <span>Rollar</span>
+            <span>{t("nav.roles")}</span>
             <div className="row" style={{ gap: 14 }}>
               {roles.map((r) => (
                 <label key={r.id} className="check">
@@ -80,6 +82,7 @@ function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[
 
 export default function TeamPage() {
   const { can, me, reloadUsers } = useAuth();
+  const { t } = useI18n();
   const users = useApi<{ items: User[] }>("/users", { limit: 500 });
   const roles = useApi<Role[]>("/roles");
   const [editing, setEditing] = useState<User | null | "new">(null);
@@ -91,29 +94,29 @@ export default function TeamPage() {
   return (
     <>
       <div className="page-head">
-        <div className="grow"><h1>Xodimlar</h1><div className="sub">Jamoa a'zolari va ularning rollari</div></div>
-        {can("users.manage") && <button className="btn primary" onClick={() => setEditing("new")}><Icon name="plus" size={16} /> Xodim qo'shish</button>}
+        <div className="grow"><h1>{t("nav.team")}</h1><div className="sub">{t("team.sub")}</div></div>
+        {can("users.manage") && <button className="btn primary" onClick={() => setEditing("new")}><Icon name="plus" size={16} /> {t("team.add")}</button>}
       </div>
       <div className="card">
-        {!users.data ? <Spinner /> : users.data.items.length === 0 ? <Empty>Xodim yo'q</Empty> : (
+        {!users.data ? <Spinner /> : users.data.items.length === 0 ? <Empty>{t("team.empty")}</Empty> : (
           <table className="table">
-            <thead><tr><th>Xodim</th><th>Aloqa</th><th>Viloyat</th><th>Holat</th><th>Oxirgi kirish</th><th /></tr></thead>
+            <thead><tr><th>{t("team.user")}</th><th>{t("team.contact")}</th><th>{t("f.region")}</th><th>{t("col.status")}</th><th>{t("team.lastLogin")}</th><th /></tr></thead>
             <tbody>
               {users.data.items.map((u) => (
                 <tr key={u.id}>
-                  <td><div className="title">{u.full_name}</div>{u.is_superadmin && <span className="pill">Superadmin</span>}</td>
+                  <td><div className="title">{u.full_name}</div>{u.is_superadmin && <span className="pill">{t("user.superadmin")}</span>}</td>
                   <td>{u.email}<div className="small muted">{u.phone}</div></td>
                   <td>{u.region ?? "—"}</td>
-                  <td>{u.is_active ? <Badge tone="success">Faol</Badge> : <Badge>O'chirilgan</Badge>}</td>
+                  <td>{u.is_active ? <Badge tone="success">{t("team.active")}</Badge> : <Badge>{t("team.disabled")}</Badge>}</td>
                   <td className="nowrap">{fmtDateTime(u.last_login_at)}</td>
                   <td className="right nowrap">
                     {can("users.manage") && (!u.is_superadmin || me?.user.is_superadmin) && (
                       <>
-                        <button className="btn sm" onClick={() => open(u)}>Tahrirlash</button>{" "}
+                        <button className="btn sm" onClick={() => open(u)}>{t("common.edit")}</button>{" "}
                         {u.id !== me?.user.id && (
                           <button className="btn sm ghost"
-                            onClick={async () => { if (await run(() => api.patch(`/users/${u.id}`, { is_active: !u.is_active }), u.is_active ? "O'chirildi" : "Faollashtirildi")) saved(); }}>
-                            {u.is_active ? "O'chirish" : "Faollashtirish"}
+                            onClick={async () => { if (await run(() => api.patch(`/users/${u.id}`, { is_active: !u.is_active }), u.is_active ? t("team.disabledToast") : t("team.enabledToast"))) saved(); }}>
+                            {u.is_active ? t("team.disable") : t("team.enable")}
                           </button>
                         )}
                       </>

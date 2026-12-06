@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { fmtDateTime } from "../format";
+import { fmtDate, fmtDateTime } from "../format";
 import { useApi, useDebounced } from "../hooks";
+import { LangSwitch, useI18n } from "../i18n";
 import type { Notification, Page } from "../types";
-import { Icon, Modal } from "./ui";
+import { Icon } from "./ui";
 
 type NavItem = { to: string; label: string; icon: string; perm?: string; badge?: number };
 
 export function Layout() {
   const { me, can, logout } = useAuth();
+  const { t } = useI18n();
   const [searchOpen, setSearchOpen] = useState(false);
   const location = useLocation();
   const counts = useApi<{ overdue: { total: number } }>(can("customers.view") ? "/reports/dashboard" : null);
@@ -33,29 +35,29 @@ export function Layout() {
 
   const groups: { title: string; items: NavItem[] }[] = [
     {
-      title: "Asosiy",
+      title: t("nav.group.main"),
       items: [
-        { to: "/", label: "Bosh sahifa", icon: "home", perm: "customers.view" },
-        { to: "/installations", label: "Ustanovkalar", icon: "store", perm: "customers.view" },
-        { to: "/payments", label: "To'lovlar", icon: "card", perm: "payments.view" },
-        { to: "/debtors", label: "Qarzdorlar", icon: "alert", perm: "customers.view", badge: counts.data?.overdue.total },
+        { to: "/", label: t("nav.dashboard"), icon: "home", perm: "customers.view" },
+        { to: "/installations", label: t("nav.installations"), icon: "store", perm: "customers.view" },
+        { to: "/payments", label: t("nav.payments"), icon: "card", perm: "payments.view" },
+        { to: "/debtors", label: t("nav.debtors"), icon: "alert", perm: "customers.view", badge: counts.data?.overdue.total },
       ],
     },
     {
-      title: "Sotuv",
+      title: t("nav.group.sales"),
       items: [
-        { to: "/leads", label: "Lidlar", icon: "funnel", perm: "leads.view" },
-        { to: "/tasks", label: "Vazifalar", icon: "check", perm: "tasks.view" },
+        { to: "/leads", label: t("nav.leads"), icon: "funnel", perm: "leads.view" },
+        { to: "/tasks", label: t("nav.tasks"), icon: "check", perm: "tasks.view" },
       ],
     },
     {
-      title: "Boshqaruv",
+      title: t("nav.group.admin"),
       items: [
-        { to: "/reports", label: "Hisobotlar", icon: "chart", perm: "reports.view" },
-        { to: "/team", label: "Xodimlar", icon: "users", perm: "users.view" },
-        { to: "/roles", label: "Rollar", icon: "shield", perm: "roles.manage" },
-        { to: "/settings", label: "Sozlamalar", icon: "gear", perm: "tariffs.manage" },
-        { to: "/audit", label: "Audit jurnali", icon: "list", perm: "audit.view" },
+        { to: "/reports", label: t("nav.reports"), icon: "chart", perm: "reports.view" },
+        { to: "/team", label: t("nav.team"), icon: "users", perm: "users.view" },
+        { to: "/roles", label: t("nav.roles"), icon: "shield", perm: "roles.manage" },
+        { to: "/settings", label: t("nav.settings"), icon: "gear", perm: "tariffs.manage" },
+        { to: "/audit", label: t("nav.audit"), icon: "list", perm: "audit.view" },
       ],
     },
   ];
@@ -65,7 +67,7 @@ export function Layout() {
       <aside className="sidebar">
         <div className="brand">
           <img src="/logo-mark.png" alt="" />
-          <div>Task <span>Flow</span></div>
+          <div>CORA</div>
         </div>
         {groups.map((g) => {
           const items = g.items.filter((i) => !i.perm || can(i.perm));
@@ -85,18 +87,19 @@ export function Layout() {
         })}
         <div className="me">
           <b>{me?.user.full_name}</b>
-          <span className="muted">{me?.user.is_superadmin ? "Superadmin" : me?.user.email ?? me?.user.phone}</span>
+          <span className="muted">{me?.user.is_superadmin ? t("user.superadmin") : me?.user.email ?? me?.user.phone}</span>
           <div>
-            <button className="btn sm dark" onClick={logout}><Icon name="logout" size={14} /> Chiqish</button>
+            <button className="btn sm dark" onClick={logout}><Icon name="logout" size={14} /> {t("auth.logout")}</button>
           </div>
         </div>
       </aside>
       <div className="main">
         <header className="topbar">
           <button className="search-btn" onClick={() => setSearchOpen(true)}>
-            <Icon name="search" size={16} /> Mijoz, lid yoki xodimni qidirish… <kbd>Ctrl K</kbd>
+            <Icon name="search" size={16} /> {t("search.placeholder")} <kbd>Ctrl K</kbd>
           </button>
           <div className="spacer" />
+          <LangSwitch />
           <NotificationsBell />
         </header>
         <main className="content">
@@ -112,6 +115,7 @@ type Hit = { id: number; title: string; phone?: string | null; status?: string }
 type SearchResult = { leads: Hit[]; customers: Hit[]; users: Hit[] };
 
 function SearchPalette({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim(), 200);
   const [res, setRes] = useState<SearchResult | null>(null);
@@ -135,9 +139,9 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   };
   const groups: [string, Hit[], (h: Hit) => string][] = res
     ? [
-        ["Ustanovkalar", res.customers, (h) => `/installations/${h.id}`],
-        ["Lidlar", res.leads, (h) => `/leads/${h.id}`],
-        ["Xodimlar", res.users, () => `/team`],
+        [t("nav.installations"), res.customers, (h) => `/installations/${h.id}`],
+        [t("nav.leads"), res.leads, (h) => `/leads/${h.id}`],
+        [t("nav.team"), res.users, () => `/team`],
       ]
     : [];
   const empty = res && groups.every(([, hits]) => hits.length === 0);
@@ -145,7 +149,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal palette">
-        <input autoFocus placeholder="Nomi yoki telefon raqami…" value={q} onChange={(e) => setQ(e.target.value)}
+        <input autoFocus placeholder={t("search.input")} value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && onClose()} />
         {groups.map(([title, hits, path]) =>
           hits.length ? (
@@ -160,14 +164,28 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
             </div>
           ) : null,
         )}
-        {empty && <div className="empty">Hech narsa topilmadi</div>}
-        {!res && <div className="empty small">Kamida 2 ta belgi kiriting</div>}
+        {empty && <div className="empty">{t("search.nothing")}</div>}
+        {!res && <div className="empty small">{t("search.min")}</div>}
       </div>
     </div>
   );
 }
 
+/** Render a notification in the current language from its type and params. */
+function notifText(n: Notification, t: (k: string, p?: Record<string, string | number | null | undefined>) => string) {
+  if (!n.params) return { title: n.title, body: n.body };
+  const p = n.params;
+  const params = { ...p, date: p.date ? fmtDate(String(p.date)) : "" };
+  const key = `notif.${n.type}`;
+  const title = t(key, params);
+  if (title === key) return { title: n.title, body: n.body };
+  const bodyKey = `${key}.body`;
+  const body = t(bodyKey, params);
+  return { title, body: body === bodyKey ? null : body };
+}
+
 function NotificationsBell() {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(0);
   const [items, setItems] = useState<Notification[]>([]);
@@ -179,8 +197,8 @@ function NotificationsBell() {
 
   useEffect(() => {
     refreshCount();
-    const t = setInterval(refreshCount, 30_000);
-    return () => clearInterval(t);
+    const id = setInterval(refreshCount, 30_000);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -208,28 +226,29 @@ function NotificationsBell() {
 
   return (
     <div className="bell" ref={ref} style={{ position: "relative" }}>
-      <button className="btn ghost" onClick={() => setOpen((o) => !o)} aria-label="Bildirishnomalar">
+      <button className="btn ghost" onClick={() => setOpen((o) => !o)} aria-label={t("notif.title")}>
         <Icon name="bell" />
         {count > 0 && <span className="dot">{count > 99 ? "99+" : count}</span>}
       </button>
       {open && (
         <div className="dropdown">
           <div className="card-head">
-            <b className="grow">Bildirishnomalar</b>
-            {count > 0 && <button className="btn sm ghost" onClick={readAll}>Hammasini o'qildi</button>}
+            <b className="grow">{t("notif.title")}</b>
+            {count > 0 && <button className="btn sm ghost" onClick={readAll}>{t("notif.readAll")}</button>}
           </div>
-          {items.length === 0 && <div className="empty">Bildirishnoma yo'q</div>}
-          {items.map((n) => (
-            <div key={n.id} className={`item${n.read_at ? "" : " unread"}`} onClick={() => openItem(n)}>
-              <div style={{ fontWeight: n.read_at ? 500 : 650 }}>{n.title}</div>
-              {n.body && <div className="small muted">{n.body}</div>}
-              <div className="small muted">{fmtDateTime(n.created_at)}</div>
-            </div>
-          ))}
+          {items.length === 0 && <div className="empty">{t("notif.empty")}</div>}
+          {items.map((n) => {
+            const text = notifText(n, t);
+            return (
+              <div key={n.id} className={`item${n.read_at ? "" : " unread"}`} onClick={() => openItem(n)}>
+                <div style={{ fontWeight: n.read_at ? 500 : 650 }}>{text.title}</div>
+                {text.body && <div className="small muted">{text.body}</div>}
+                <div className="small muted">{fmtDateTime(n.created_at)}</div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
-
-export { Modal };

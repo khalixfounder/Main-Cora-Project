@@ -518,7 +518,8 @@ async def create_task(
                           due_at=task.due_at.isoformat() if task.due_at else None)
     record(session, actor_id=principal.id, action="task.create", entity=task, after=snapshot(task))
     if responsible_id != principal.id:
-        await notify(session, user_id=responsible_id, type="task.assigned", title=f"Yangi vazifa: {task.title}",
+        await notify(session, user_id=responsible_id, type="task.assigned", title=f"Новая задача: {task.title}",
+                     params={"name": task.title},
                      entity_type="task", entity_id=task.id)
     await session.commit()
     return task

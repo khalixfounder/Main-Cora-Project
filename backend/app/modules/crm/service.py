@@ -102,7 +102,8 @@ async def change_responsible(session: AsyncSession, lead: Lead, user_id: int, ac
     add_event(session, lead, "responsible_changed", actor_id, from_user_id=old, to_user_id=user_id)
     if user_id != actor_id:
         await notify(
-            session, user_id=user_id, type="lead.assigned", title=f"Sizga lid berildi: {lead.title}",
+            session, user_id=user_id, type="lead.assigned", title=f"Вам назначен лид: {lead.title}",
+            params={"name": lead.title},
             entity_type="lead", entity_id=lead.id,
         )
 
@@ -126,8 +127,9 @@ async def create_lead(session: AsyncSession, principal: Principal, data: dict) -
     record(session, actor_id=principal.id, action="lead.create", entity=lead, after=snapshot(lead))
     # TZ M2: the responsible person is told about a new lead at once.
     await notify(
-        session, user_id=responsible_id, type="lead.new", title=f"Yangi lid: {lead.title}",
-        body=f"Manba: {lead.source}" + (f", {lead.region}" if lead.region else ""),
+        session, user_id=responsible_id, type="lead.new", title=f"Новый лид: {lead.title}",
+        body=f"Источник: {lead.source}" + (f", {lead.region}" if lead.region else ""),
+        params={"name": lead.title, "source": lead.source, "region": lead.region or ""},
         entity_type="lead", entity_id=lead.id,
     )
     return lead

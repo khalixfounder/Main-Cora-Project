@@ -19,7 +19,7 @@ class TariffIn(BaseModel):
     product: str | None = None
     months: int = Field(default=1, ge=0, le=60)
     price: Decimal = Field(default=Decimal(0), ge=0)
-    currency: str = Field(default="UZS", min_length=3, max_length=3)
+    currency: str = Field(default="TJS", min_length=3, max_length=3)
     is_trial: bool = False
     trial_days: int | None = Field(default=None, ge=1, le=365)
     is_active: bool = True

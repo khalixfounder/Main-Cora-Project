@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useAuth } from "../auth";
 import { ErrorBox, Spinner } from "../components/ui";
-import { fmtMoneyMap, SOURCES, SUB_STATUS } from "../format";
+import { fmtMoneyMap, sourceLabel } from "../format";
 import { useApi } from "../hooks";
+import { useI18n } from "../i18n";
 import type { SubStatus } from "../types";
 
 type SubReport = {
@@ -31,16 +32,17 @@ function currentMonth(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function Bars({ data, labels }: { data: Record<string, number>; labels?: Record<string, string> }) {
+function Bars({ data, label }: { data: Record<string, number>; label?: (k: string) => string }) {
+  const { t } = useI18n();
   const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...entries.map(([, v]) => v));
-  if (!entries.length) return <div className="muted">Ma'lumot yo'q</div>;
+  if (!entries.length) return <div className="muted">{t("common.noData")}</div>;
   return (
     <div className="stack" style={{ gap: 8 }}>
       {entries.map(([k, v]) => (
         <div key={k}>
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span>{labels?.[k] ?? (k || "Ko'rsatilmagan")}</span>
+            <span>{k ? (label ? label(k) : k) : t("common.notSet")}</span>
             <b className="mono">{v}</b>
           </div>
           <div style={{ height: 6, background: "var(--bg)", borderRadius: 6, marginTop: 4 }}>
@@ -54,6 +56,7 @@ function Bars({ data, labels }: { data: Record<string, number>; labels?: Record<
 
 export default function ReportsPage() {
   const { userName } = useAuth();
+  const { t } = useI18n();
   const [month, setMonth] = useState(currentMonth());
   const subs = useApi<SubReport>("/reports/subscriptions", { month });
   const [from, to] = (() => {
@@ -62,14 +65,13 @@ export default function ReportsPage() {
     return [`${month}-01T00:00:00+05:00`, `${next}-01T00:00:00+05:00`];
   })();
   const leads = useApi<LeadReport>("/reports/leads", { date_from: from, date_to: to });
-  const subLabels = Object.fromEntries(Object.entries(SUB_STATUS).map(([k, v]) => [k, v.label]));
 
   return (
     <>
       <div className="page-head">
         <div className="grow">
-          <h1>Hisobotlar</h1>
-          <div className="sub">Oylik obuna va sotuv ko'rsatkichlari</div>
+          <h1>{t("nav.reports")}</h1>
+          <div className="sub">{t("rep.sub")}</div>
         </div>
         <input className="input" type="month" style={{ width: "auto" }} value={month} onChange={(e) => setMonth(e.target.value || currentMonth())} />
       </div>
@@ -77,17 +79,17 @@ export default function ReportsPage() {
       {!subs.data ? <Spinner /> : (
         <>
           <div className="grid grid-4" style={{ marginBottom: 16 }}>
-            <div className="card stat"><div className="label">Tushum</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.revenue)}</div><div className="hint">{subs.data.payments_count} ta to'lov</div></div>
-            <div className="card stat"><div className="label">MRR (hozir)</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.mrr)}</div></div>
-            <div className="card stat"><div className="label">Kutilayotgan to'lovlar</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.expected_payments)}</div><div className="hint">Shu oyda muddati keladiganlar</div></div>
-            <div className="card stat"><div className="label">Qarz (hozir)</div><div className="value" style={{ fontSize: 20, color: "var(--danger)" }}>{fmtMoneyMap(subs.data.overdue_amount)}</div></div>
+            <div className="card stat"><div className="label">{t("rep.revenue")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.revenue)}</div><div className="hint">{t("rep.paymentsCount", { n: subs.data.payments_count })}</div></div>
+            <div className="card stat"><div className="label">{t("rep.mrr")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.mrr)}</div></div>
+            <div className="card stat"><div className="label">{t("rep.expected")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.expected_payments)}</div><div className="hint">{t("rep.expected.hint")}</div></div>
+            <div className="card stat"><div className="label">{t("rep.debt")}</div><div className="value" style={{ fontSize: 20, color: "var(--danger)" }}>{fmtMoneyMap(subs.data.overdue_amount)}</div></div>
           </div>
           <div className="grid grid-3" style={{ marginBottom: 16 }}>
-            <div className="card stat"><div className="label">Yangi ustanovkalar</div><div className="value">{subs.data.new_customers}</div></div>
-            <div className="card stat"><div className="label">Bloklangan (churn)</div><div className="value">{subs.data.churned_customers}</div></div>
+            <div className="card stat"><div className="label">{t("rep.newInstallations")}</div><div className="value">{subs.data.new_customers}</div></div>
+            <div className="card stat"><div className="label">{t("rep.churn")}</div><div className="value">{subs.data.churned_customers}</div></div>
             <div className="card card-pad">
-              <h3 style={{ marginBottom: 10 }}>Obuna holatlari</h3>
-              <Bars data={subs.data.customers_by_status as Record<SubStatus, number>} labels={subLabels} />
+              <h3 style={{ marginBottom: 10 }}>{t("rep.subStatuses")}</h3>
+              <Bars data={subs.data.customers_by_status as Record<SubStatus, number>} label={(k) => t(`sub.${k}`)} />
             </div>
           </div>
         </>
@@ -95,16 +97,16 @@ export default function ReportsPage() {
       {leads.data && (
         <div className="grid grid-3">
           <div className="card card-pad">
-            <h3 style={{ marginBottom: 6 }}>Lidlar: {leads.data.total}</h3>
-            <div className="muted" style={{ marginBottom: 12 }}>Konversiya: <b>{(leads.data.conversion_rate * 100).toFixed(1)}%</b></div>
-            <Bars data={leads.data.by_source} labels={SOURCES} />
+            <h3 style={{ marginBottom: 6 }}>{t("nav.leads")}: {leads.data.total}</h3>
+            <div className="muted" style={{ marginBottom: 12 }}>{t("rep.conversion")}: <b>{(leads.data.conversion_rate * 100).toFixed(1)}%</b></div>
+            <Bars data={leads.data.by_source} label={sourceLabel} />
           </div>
           <div className="card card-pad">
-            <h3 style={{ marginBottom: 12 }}>Viloyatlar bo'yicha</h3>
+            <h3 style={{ marginBottom: 12 }}>{t("rep.byRegion")}</h3>
             <Bars data={leads.data.by_region} />
           </div>
           <div className="card card-pad">
-            <h3 style={{ marginBottom: 12 }}>Xodimlar bo'yicha (lid / sotuv)</h3>
+            <h3 style={{ marginBottom: 12 }}>{t("rep.byUser")}</h3>
             <table className="table">
               <tbody>
                 {leads.data.by_responsible.map((r) => (

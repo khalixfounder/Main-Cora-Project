@@ -1,16 +1,21 @@
-# Cora Hub
+# Cora
 
-Bito ERP va POS sotuvi uchun yagona boshqaruv tizimi: o'z CRM'i, mijozlar admini, jamoa, botlar.
+**Cora** — BITO'ning Tojikistondagi rasmiy hamkori: biznes auditi va hisobni avtomatlashtirish
+(CRM, kassa, ombor, analitika — BITO ERP · POS · BiOne asosida). Bu repozitoriy — Cora'ning ichki boshqaruv tizimi:
+ustanovkalar, obunalar, to'lovlar, lidlar, jamoa.
+
+Interfeys to'liq **4 tilda**: o'zbek, tojik, rus, ingliz (yuqoridagi UZ / TJ / RU / EN tugmalari; tanlov profilda saqlanadi).
+Standart valyuta — **somoni (TJS)**, vaqt mintaqasi — **Asia/Dushanbe**.
 Texnik topshiriq: [docs/Cora_Hub_TZ_v2.0.md](docs/Cora_Hub_TZ_v2.0.md).
 
 ## Holat
 
 | Bosqich | Holat |
 |---|---|
-| F1. Yadro + CRM + Mijozlar admini | Tayyor: backend (API + testlar) va web admin panel (Task Flow) |
+| F1. Yadro + CRM + Mijozlar admini | Tayyor: backend (API + testlar) va web admin panel |
 | F2–F7 | Boshlanmagan |
 
-### Admin panel (Task Flow)
+### Admin panel
 
 - **Bosh sahifa:** jami ustanovkalar, sinovdagilar, faol obunalar, muddati o'tganlar; bu oy tushum va MRR;
   sinovi 3 kunda tugaydiganlar, obunasi 7 kunda tugaydiganlar, qarzdorlar ro'yxati.
@@ -56,7 +61,7 @@ cd frontend && npm install && npm run dev   # http://localhost:3000, /api backen
 ```
 
 Backend ishga tushganda migratsiyalarni qo'llaydi va boshlang'ich ma'lumotni yaratadi
-(huquqlar katalogi, standart rollar, "Sotuv" voronkasi, `.env` dagi superadmin).
+(huquqlar katalogi, standart rollar, "Продажи" voronkasi, `.env` dagi superadmin).
 
 ### Testlar
 
@@ -87,8 +92,9 @@ backend/
       notifications/, search/, reports/, export/
   alembic/       migratsiyalar
   tests/
-frontend/        React + Vite + TypeScript admin panel (Task Flow)
+frontend/        React + Vite + TypeScript admin panel
   src/pages/     sahifalar
+  src/locales.ts barcha matnlar 4 tilda (uz, tg, ru, en)
   src/components/ layout, ustanovka shakli, to'lov oynasi, vazifalar
   public/        logo
 ```

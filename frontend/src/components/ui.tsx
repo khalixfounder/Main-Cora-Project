@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { PAYMENT_STATUS, SUB_STATUS } from "../format";
+import { PAYMENT_TONE, SUB_TONE } from "../format";
+import { t, useI18n } from "../i18n";
 import type { SubStatus } from "../types";
 
 /* ---------------------------------------------------------------- icons */
@@ -40,13 +41,13 @@ export function Badge({ tone = "muted", children, plain }: { tone?: string; chil
 }
 
 export function SubBadge({ status }: { status: SubStatus }) {
-  const s = SUB_STATUS[status] ?? { label: status, tone: "muted" };
-  return <Badge tone={s.tone}>{s.label}</Badge>;
+  useI18n();
+  return <Badge tone={SUB_TONE[status] ?? "muted"}>{t(`sub.${status}`)}</Badge>;
 }
 
 export function PaymentBadge({ status }: { status: string }) {
-  const s = PAYMENT_STATUS[status] ?? { label: status, tone: "muted" };
-  return <Badge tone={s.tone}>{s.label}</Badge>;
+  useI18n();
+  return <Badge tone={PAYMENT_TONE[status] ?? "muted"}>{t(`pay.${status}`)}</Badge>;
 }
 
 /* --------------------------------------------------------------- basics */
@@ -88,7 +89,7 @@ export function Modal({ title, onClose, children, footer, wide }: {
       <div className={`modal${wide ? " wide" : ""}`} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="x" onClick={onClose} aria-label="Yopish">×</button>
+          <button className="x" onClick={onClose} aria-label={t("common.close")}>×</button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -151,7 +152,7 @@ export function useAction() {
         if (success) toast(success);
         return r;
       } catch (e) {
-        toast(e instanceof Error ? e.message : "Xatolik", true);
+        toast(e instanceof Error ? e.message : t("err.generic"), true);
         return undefined;
       } finally {
         setBusy(false);

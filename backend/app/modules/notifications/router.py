@@ -20,6 +20,7 @@ class NotificationOut(ORMModel):
     type: str
     title: str
     body: str | None
+    params: dict | None = None
     entity_type: str | None
     entity_id: int | None
     read_at: datetime | None

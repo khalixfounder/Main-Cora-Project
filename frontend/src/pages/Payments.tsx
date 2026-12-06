@@ -2,14 +2,16 @@ import { useSearchParams, Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Icon, Pager, PaymentBadge, Spinner, useAction } from "../components/ui";
-import { fmtDate, fmtMoney, PAYMENT_STATUS, PROVIDERS } from "../format";
+import { fmtDate, fmtMoney, plural, PAYMENT_STATUSES, PROVIDER_KEYS } from "../format";
 import { useApi } from "../hooks";
+import { useI18n } from "../i18n";
 import type { Page, Payment } from "../types";
 
 const LIMIT = 50;
 
 export default function PaymentsPage() {
   const { can, userName } = useAuth();
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const provider = params.get("provider") ?? "";
@@ -38,49 +40,49 @@ export default function PaymentsPage() {
     <>
       <div className="page-head">
         <div className="grow">
-          <h1>To'lovlar</h1>
-          <div className="sub">Obuna to'lovlari, tasdiqlash va bekor qilish</div>
+          <h1>{t("nav.payments")}</h1>
+          <div className="sub">{t("payments.sub")}</div>
         </div>
         {can("export.data") && (
-          <button className="btn" onClick={() => run(() => api.download("/export/payments.csv", "tolovlar.csv"))}>
-            <Icon name="download" size={16} /> Eksport
+          <button className="btn" onClick={() => run(() => api.download("/export/payments.csv", "payments.csv"))}>
+            <Icon name="download" size={16} /> {t("common.export")}
           </button>
         )}
       </div>
       <div className="card">
         <div className="filters">
           <select className="input" value={status} onChange={(e) => setParam("status", e.target.value)}>
-            <option value="">Barcha holatlar</option>
-            {Object.entries(PAYMENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            <option value="">{t("filter.allStatuses")}</option>
+            {PAYMENT_STATUSES.map((k) => <option key={k} value={k}>{t(`pay.${k}`)}</option>)}
           </select>
           <select className="input" value={provider} onChange={(e) => setParam("provider", e.target.value)}>
-            <option value="">Barcha usullar</option>
-            {Object.entries(PROVIDERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <option value="">{t("filter.allMethods")}</option>
+            {PROVIDER_KEYS.map((k) => <option key={k} value={k}>{t(`provider.${k}`)}</option>)}
           </select>
-          <input className="input" type="date" value={from} onChange={(e) => setParam("from", e.target.value)} title="Dan" />
-          <input className="input" type="date" value={to} onChange={(e) => setParam("to", e.target.value)} title="Gacha" />
-          {data && <span className="muted" style={{ alignSelf: "center" }}>Sahifadagi tasdiqlangan: <b>{fmtMoney(total)}</b></span>}
+          <input className="input" type="date" value={from} onChange={(e) => setParam("from", e.target.value)} title={t("common.from")} />
+          <input className="input" type="date" value={to} onChange={(e) => setParam("to", e.target.value)} title={t("common.to")} />
+          {data && <span className="muted" style={{ alignSelf: "center" }}>{t("payments.pageTotal")}: <b>{fmtMoney(total)}</b></span>}
         </div>
         {error && <div className="card-pad"><ErrorBox error={error} /></div>}
         {loading && !data ? <Spinner /> : data && data.items.length ? (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Sana</th><th>Ustanovka</th><th>Summa</th><th>Muddat</th><th>Usul</th><th>Holat</th><th>Kiritgan</th><th /></tr></thead>
+              <thead><tr><th>{t("common.date")}</th><th>{t("common.installation")}</th><th>{t("pay.amount")}</th><th>{t("pay.period")}</th><th>{t("pay.method")}</th><th>{t("col.status")}</th><th>{t("common.createdBy")}</th><th /></tr></thead>
               <tbody>
                 {data.items.map((p) => (
                   <tr key={p.id}>
                     <td className="nowrap">{fmtDate(p.paid_at ?? p.created_at)}</td>
-                    <td><Link to={`/installations/${p.customer_id}`}>{p.customer_name ?? `Ustanovka #${p.customer_id}`}</Link>{p.note && <div className="small muted">{p.note}</div>}</td>
+                    <td><Link to={`/installations/${p.customer_id}`}>{p.customer_name ?? `${t("common.installation")} #${p.customer_id}`}</Link>{p.note && <div className="small muted">{p.note}</div>}</td>
                     <td className="mono nowrap"><b>{fmtMoney(p.amount, p.currency)}</b></td>
-                    <td>{p.months ? `${p.months} oy` : "—"}</td>
-                    <td>{PROVIDERS[p.provider]}</td>
+                    <td>{p.months ? plural(p.months, "months.n") : "—"}</td>
+                    <td>{t(`provider.${p.provider}`)}</td>
                     <td><PaymentBadge status={p.status} /></td>
                     <td>{userName(p.created_by_id)}</td>
                     <td className="right nowrap">
                       {can("payments.confirm") && p.status === "pending" && (
                         <button className="btn sm success" disabled={busy}
-                          onClick={async () => { if (await run(() => api.post(`/payments/${p.id}/confirm`), "Tasdiqlandi")) reload(); }}>
-                          Tasdiqlash
+                          onClick={async () => { if (await run(() => api.post(`/payments/${p.id}/confirm`), t("pay.confirmed.toast"))) reload(); }}>
+                          {t("pay.confirm")}
                         </button>
                       )}
                     </td>
@@ -90,7 +92,7 @@ export default function PaymentsPage() {
             </table>
             <Pager total={data.total} limit={LIMIT} offset={offset} onChange={(o) => setParam("offset", String(o))} />
           </div>
-        ) : <Empty>To'lov topilmadi</Empty>}
+        ) : <Empty>{t("payments.empty")}</Empty>}
       </div>
     </>
   );

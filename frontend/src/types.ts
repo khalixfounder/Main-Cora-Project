@@ -162,6 +162,7 @@ export type Notification = {
   body: string | null;
   entity_type: string | null;
   entity_id: number | null;
+  params?: Record<string, string | number | null> | null;
   read_at: string | null;
   created_at: string;
 };

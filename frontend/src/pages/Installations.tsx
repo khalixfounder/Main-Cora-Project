@@ -4,14 +4,16 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { CustomerTable, InstallationForm } from "../components/installations";
 import { Empty, ErrorBox, Icon, Pager, Spinner, useAction } from "../components/ui";
-import { SUB_STATUS } from "../format";
+import { SUB_STATUSES } from "../format";
 import { useApi, useDebounced } from "../hooks";
+import { useI18n } from "../i18n";
 import type { Customer, Page } from "../types";
 
 const LIMIT = 50;
 
 export default function InstallationsPage() {
   const { can, settings, users } = useAuth();
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const dq = useDebounced(q);
@@ -44,50 +46,50 @@ export default function InstallationsPage() {
     <>
       <div className="page-head">
         <div className="grow">
-          <h1>Ustanovkalar</h1>
-          <div className="sub">Har bir o'rnatilgan Bito ERP / POS va uning obunasi</div>
+          <h1>{t("nav.installations")}</h1>
+          <div className="sub">{t("inst.sub")}</div>
         </div>
         {can("export.data") && (
-          <button className="btn" onClick={() => run(() => api.download("/export/customers.csv", "ustanovkalar.csv"))}>
-            <Icon name="download" size={16} /> Eksport
+          <button className="btn" onClick={() => run(() => api.download("/export/customers.csv", "installations.csv"))}>
+            <Icon name="download" size={16} /> {t("common.export")}
           </button>
         )}
         {can("customers.create") && (
           <button className="btn primary" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={16} /> Yangi ustanovka
+            <Icon name="plus" size={16} /> {t("inst.new")}
           </button>
         )}
       </div>
 
       <div className="card">
         <div className="filters">
-          <input className="input search" placeholder="Nomi, egasi yoki telefon…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input search" placeholder={t("inst.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="input" value={status} onChange={(e) => setParam("status", e.target.value)}>
-            <option value="">Barcha holatlar</option>
-            {Object.entries(SUB_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            <option value="">{t("filter.allStatuses")}</option>
+            {SUB_STATUSES.map((k) => <option key={k} value={k}>{t(`sub.${k}`)}</option>)}
           </select>
           <select className="input" value={region} onChange={(e) => setParam("region", e.target.value)}>
-            <option value="">Barcha viloyatlar</option>
+            <option value="">{t("filter.allRegions")}</option>
             {settings?.regions.map((r) => <option key={r}>{r}</option>)}
           </select>
           <select className="input" value={product} onChange={(e) => setParam("product", e.target.value)}>
-            <option value="">Barcha mahsulotlar</option>
+            <option value="">{t("filter.allProducts")}</option>
             {settings?.products.map((p) => <option key={p}>{p}</option>)}
           </select>
           {users.length > 0 && (
             <select className="input" value={user} onChange={(e) => setParam("user", e.target.value)}>
-              <option value="">Barcha xodimlar</option>
+              <option value="">{t("filter.allUsers")}</option>
               {users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
             </select>
           )}
           <select className="input" value={sort} onChange={(e) => setParam("sort", e.target.value)}>
-            <option value="created_desc">Yangilari avval</option>
-            <option value="next_payment">To'lov sanasi bo'yicha</option>
-            <option value="name">Nomi bo'yicha</option>
+            <option value="created_desc">{t("sort.newest")}</option>
+            <option value="next_payment">{t("sort.nextPayment")}</option>
+            <option value="name">{t("sort.name")}</option>
           </select>
           <label className="check">
             <input type="checkbox" checked={archived} onChange={(e) => setParam("archived", e.target.checked ? "1" : "")} />
-            Arxiv
+            {t("filter.archive")}
           </label>
         </div>
         {error && <div className="card-pad"><ErrorBox error={error} /></div>}
@@ -97,7 +99,7 @@ export default function InstallationsPage() {
             <Pager total={data.total} limit={LIMIT} offset={offset} onChange={(o) => setParam("offset", String(o))} />
           </>
         ) : (
-          <Empty>Ustanovka topilmadi</Empty>
+          <Empty>{t("inst.empty")}</Empty>
         )}
       </div>
 

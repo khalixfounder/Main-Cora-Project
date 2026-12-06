@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
     scheduler_interval_seconds: int = 60
 
-    timezone: str = "Asia/Tashkent"
+    timezone: str = "Asia/Dushanbe"
 
     superadmin_email: str | None = None
     superadmin_phone: str | None = None

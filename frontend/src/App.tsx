@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
+import { useI18n } from "./i18n";
 import { Layout } from "./components/Layout";
 import { Empty, Spinner } from "./components/ui";
 import AuditPage from "./pages/Audit";
@@ -20,21 +21,24 @@ import TeamPage from "./pages/Team";
 
 function Guard({ perm, children }: { perm: string; children: ReactNode }) {
   const { can } = useAuth();
-  if (!can(perm)) return <Empty>Bu bo'limni ko'rish uchun huquqingiz yo'q.</Empty>;
+  const { t } = useI18n();
+  if (!can(perm)) return <Empty>{t("access.noSection")}</Empty>;
   return <>{children}</>;
 }
 
 /** First page the user may open: leads for call operators, dashboard for the rest. */
 function Home() {
   const { can } = useAuth();
+  const { t } = useI18n();
   if (can("customers.view")) return <DashboardPage />;
   if (can("leads.view")) return <Navigate to="/leads" replace />;
   if (can("reports.view")) return <Navigate to="/reports" replace />;
-  return <Empty>Sizga hali rol berilmagan. Administratorga murojaat qiling.</Empty>;
+  return <Empty>{t("access.noRole")}</Empty>;
 }
 
 export default function App() {
   const { me, ready } = useAuth();
+  const { t } = useI18n();
   if (!ready) return <Spinner />;
   if (!me) return <LoginPage />;
   return (
@@ -53,7 +57,7 @@ export default function App() {
         <Route path="roles" element={<Guard perm="roles.manage"><RolesPage /></Guard>} />
         <Route path="settings" element={<Guard perm="tariffs.manage"><SettingsPage /></Guard>} />
         <Route path="audit" element={<Guard perm="audit.view"><AuditPage /></Guard>} />
-        <Route path="*" element={<Empty>Sahifa topilmadi</Empty>} />
+        <Route path="*" element={<Empty>{t("common.pageNotFound")}</Empty>} />
       </Route>
     </Routes>
   );

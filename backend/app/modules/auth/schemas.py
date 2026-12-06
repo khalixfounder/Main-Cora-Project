@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
@@ -49,6 +50,14 @@ class UserDetail(UserOut):
     role_ids: list[int] = []
 
 
+LANGUAGES = ("uz", "tg", "ru", "en")
+Language = Literal["uz", "tg", "ru", "en"]
+
+
+class MeUpdate(BaseModel):
+    language: Language
+
+
 class MeOut(BaseModel):
     user: UserOut
     permissions: dict[str, list[str]]
@@ -62,7 +71,7 @@ class UserCreate(BaseModel):
     team_id: int | None = None
     region: str | None = None
     tg_id: int | None = None
-    language: str = "uz"
+    language: Language = "ru"
     role_ids: list[int] = []
 
     @model_validator(mode="after")
@@ -81,7 +90,7 @@ class UserUpdate(BaseModel):
     team_id: int | None = None
     region: str | None = None
     tg_id: int | None = None
-    language: str | None = None
+    language: Language | None = None
 
 
 class UserRolesIn(BaseModel):

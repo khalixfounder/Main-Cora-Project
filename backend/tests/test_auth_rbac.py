@@ -94,3 +94,14 @@ async def test_deactivated_user_loses_access(client, admin):
     uh = await login(client, "gone@cora.uz")
     assert (await client.patch(f"/users/{user.id}", json={"is_active": False}, headers=h)).status_code == 200
     assert (await client.get("/auth/me", headers=uh)).status_code == 401
+
+
+async def test_user_sets_own_language(client, sales):
+    _, headers = sales
+    r = await client.patch("/auth/me", json={"language": "tg"}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["language"] == "tg"
+    me = await client.get("/auth/me", headers=headers)
+    assert me.json()["user"]["language"] == "tg"
+    bad = await client.patch("/auth/me", json={"language": "de"}, headers=headers)
+    assert bad.status_code == 422

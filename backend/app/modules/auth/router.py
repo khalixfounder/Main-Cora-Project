@@ -103,6 +103,22 @@ async def me(principal: Principal = Depends(get_principal)):
     return s.MeOut(user=s.UserOut.model_validate(principal.user), permissions=perms)
 
 
+@auth_router.patch("/me", response_model=s.UserOut)
+async def update_me(
+    data: s.MeUpdate,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+):
+    """Each user may change their own interface language."""
+    user = await session.get(User, principal.id)
+    if user is None:
+        raise NotFound(code="invalid_user")
+    user.language = data.language
+    await session.commit()
+    await session.refresh(user)
+    return user
+
+
 # -------------------------------------------------------------------- teams
 
 

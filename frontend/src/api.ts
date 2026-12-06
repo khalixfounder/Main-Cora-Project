@@ -1,31 +1,14 @@
+import { t } from "./i18n";
+
 const BASE = "/api/v1";
 const ACCESS = "cora.access";
 const REFRESH = "cora.refresh";
 
-const MESSAGES: Record<string, string> = {
-  invalid_credentials: "Login yoki parol noto'g'ri",
-  user_inactive: "Foydalanuvchi faol emas",
-  token_expired: "Sessiya tugadi, qayta kiring",
-  invalid_token: "Sessiya tugadi, qayta kiring",
-  not_authenticated: "Tizimga kiring",
-  permission_denied: "Bu amal uchun huquqingiz yo'q",
-  not_found: "Topilmadi",
-  customer_not_found: "Mijoz topilmadi",
-  lead_not_found: "Lid topilmadi",
-  user_exists: "Bu email yoki telefon band",
-  role_exists: "Bu kodli rol mavjud",
-  role_in_use: "Rol xodimlarga biriktirilgan",
-  payment_not_pending: "To'lov kutilayotgan holatda emas",
-  payment_cancelled: "To'lov allaqachon bekor qilingan",
-  payment_has_later_periods: "Avval keyingi to'lovlarni bekor qiling",
-  lead_converted: "Lid allaqachon mijozga aylantirilgan",
-  stage_in_use: "Bosqichda lidlar bor, avval ularni ko'chiring",
-  no_open_stage: "Voronkada kamida bitta ochiq bosqich bo'lishi kerak",
-  attached_required: "Mijozga mas'ul xodim biriktirilishi shart",
-  invalid_setting: "Qiymat noto'g'ri",
-  self_deactivate: "O'zingizni o'chira olmaysiz",
-  invalid_user: "Xodim topilmadi yoki faol emas",
-};
+function message(code: string, fallback: string): string {
+  const key = `err.${code}`;
+  const text = t(key);
+  return text === key ? fallback : text;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -80,13 +63,13 @@ async function tryRefresh(): Promise<boolean> {
 
 function toError(status: number, body: any): ApiError {
   const err = body?.error;
-  if (err) return new ApiError(status, err.code, MESSAGES[err.code] ?? err.message, err.details);
+  if (err) return new ApiError(status, err.code, message(err.code, err.message), err.details);
   if (status === 422 && Array.isArray(body?.detail)) {
     const first = body.detail[0];
     const field = first?.loc?.slice(1).join(".");
-    return new ApiError(status, "validation", `Maydon noto'g'ri: ${field ?? ""} (${first?.msg ?? ""})`, body.detail);
+    return new ApiError(status, "validation", t("err.validation", { field: field ?? "" }), body.detail);
   }
-  return new ApiError(status, "http_error", `Xatolik (${status})`);
+  return new ApiError(status, "http_error", t("err.http", { status }));
 }
 
 export type Query = Record<string, string | number | boolean | null | undefined>;

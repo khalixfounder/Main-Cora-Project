@@ -186,12 +186,21 @@ async def list_debtors(
     return await _debtors(session, principal, region, attached_user_id, product, min_days)
 
 
+DEBTOR_HEADERS = {
+    "uz": ["id", "biznes", "egasi", "telefon", "viloyat", "mahsulot", "to'lov sanasi", "kechikish (kun)", "summa", "valyuta"],
+    "tg": ["id", "тиҷорат", "соҳиб", "телефон", "минтақа", "маҳсулот", "санаи пардохт", "таъхир (рӯз)", "маблағ", "асъор"],
+    "ru": ["id", "бизнес", "владелец", "телефон", "регион", "продукт", "дата оплаты", "просрочка (дн.)", "сумма", "валюта"],
+    "en": ["id", "business", "owner", "phone", "region", "product", "due date", "days overdue", "amount", "currency"],
+}
+
+
 @customers_router.get("/debtors/export.csv")
 async def export_debtors(
     region: str | None = None,
     attached_user_id: int | None = None,
     product: str | None = None,
     min_days: int = Query(0, ge=0),
+    lang: str = "ru",
     principal: Principal = Depends(require("export.data")),
     session: AsyncSession = Depends(get_session),
 ):
@@ -201,7 +210,7 @@ async def export_debtors(
     buf = io.StringIO()
     buf.write("﻿")  # Excel opens UTF-8 correctly with a BOM
     w = csv.writer(buf)
-    w.writerow(["id", "biznes", "egasi", "telefon", "viloyat", "mahsulot", "to'lov sanasi", "kechikish (kun)", "summa", "valyuta"])
+    w.writerow(DEBTOR_HEADERS.get(lang, DEBTOR_HEADERS["ru"]))
     for d in rows:
         c = d.customer
         w.writerow([
@@ -214,7 +223,7 @@ async def export_debtors(
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="qarzdorlar.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="debtors.csv"'},
     )
 
 

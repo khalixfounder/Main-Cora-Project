@@ -12,6 +12,7 @@ async def notify(
     type: str,
     title: str,
     body: str | None = None,
+    params: dict | None = None,
     entity_type: str | None = None,
     entity_id: int | None = None,
     dedupe_key: str | None = None,
@@ -20,7 +21,7 @@ async def notify(
     if dedupe_key is None:
         session.add(
             Notification(
-                user_id=user_id, type=type, title=title, body=body,
+                user_id=user_id, type=type, title=title, body=body, params=params,
                 entity_type=entity_type, entity_id=entity_id,
             )
         )
@@ -28,7 +29,7 @@ async def notify(
     stmt = (
         insert(Notification)
         .values(
-            user_id=user_id, type=type, title=title, body=body,
+            user_id=user_id, type=type, title=title, body=body, params=params,
             entity_type=entity_type, entity_id=entity_id, dedupe_key=dedupe_key,
         )
         .on_conflict_do_nothing(index_elements=["dedupe_key"])

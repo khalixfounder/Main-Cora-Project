@@ -56,13 +56,13 @@ def _all(scope: str = "all") -> dict[str, str]:
 # so these are a starting point the Superadmin edits in the UI.
 DEFAULT_ROLES: dict[str, dict] = {
     "manager": {
-        "name": "Manager / Rahbar",
+        "name": "Руководитель",
         "permissions": {
             **{c: "all" for c in PERMISSIONS if c not in ("roles.manage", "settings.manage")},
         },
     },
     "sales": {
-        "name": "Sotuv menejeri",
+        "name": "Менеджер продаж",
         "permissions": {
             "leads.view": "own", "leads.create": "all", "leads.edit": "own",
             "leads.convert": "own", "tasks.view": "own", "tasks.manage": "own",
@@ -71,21 +71,21 @@ DEFAULT_ROLES: dict[str, dict] = {
         },
     },
     "call_operator": {
-        "name": "Call operator",
+        "name": "Колл-оператор",
         "permissions": {
             "leads.view": "own", "leads.create": "all", "leads.edit": "own",
             "tasks.view": "own", "tasks.manage": "own", "users.view": "all",
         },
     },
     "support": {
-        "name": "Support",
+        "name": "Поддержка",
         "permissions": {
             "customers.view": "all", "payments.view": "all", "leads.view": "all",
             "tasks.view": "own", "tasks.manage": "own", "users.view": "all",
         },
     },
     "finance": {
-        "name": "Moliyachi / kassir",
+        "name": "Финансист / кассир",
         "permissions": {
             "customers.view": "all", "payments.view": "all", "payments.create": "all",
             "payments.confirm": "all", "tariffs.manage": "all", "reports.view": "all",
@@ -93,7 +93,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         },
     },
     "viewer": {
-        "name": "Viewer",
+        "name": "Наблюдатель",
         "permissions": {"reports.view": "all"},
     },
 }
