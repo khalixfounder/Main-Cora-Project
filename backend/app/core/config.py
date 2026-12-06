@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     # Shared secret with the Cora AI Telegram bot (its CRM_WEBHOOK_SECRET). Empty = webhook off.
     bot_webhook_secret: str | None = None
+    # Photos, voice messages and files of bot conversations.
+    files_dir: str = "/app/data/bot_files"
 
 
 @lru_cache

@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.integrations.files import valid_key
 from app.core.db import utcnow
 from app.modules.audit.service import record, snapshot
 from app.modules.auth.models import User
@@ -147,10 +148,14 @@ async def _store_messages(session: AsyncSession, conversation_id: str, messages:
             continue
         sent_at = _epoch(m.get("ts")) or utcnow()
         digest = hashlib.sha1(f"{role}|{m.get('ts')}|{text}".encode()).hexdigest()[:32]
-        await session.execute(
-            insert(BotMessage).values(conversation_id=conversation_id, role=role, text=text, sent_at=sent_at, digest=digest)
-            .on_conflict_do_nothing(constraint="uq_bot_messages_digest")
-        )
+        file_key = valid_key(m.get("file"))
+        stmt = insert(BotMessage).values(conversation_id=conversation_id, role=role, text=text, sent_at=sent_at,
+                                         digest=digest, file_key=file_key)
+        if file_key:  # the same line may have come earlier without its file (in a full transcript)
+            stmt = stmt.on_conflict_do_update(constraint="uq_bot_messages_digest", set_={"file_key": file_key})
+        else:
+            stmt = stmt.on_conflict_do_nothing(constraint="uq_bot_messages_digest")
+        await session.execute(stmt)
         newest = max(newest, sent_at) if newest else sent_at
     return newest
 

@@ -1,21 +1,24 @@
+import base64
 import json
 import time
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Request
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, require
-from app.core.errors import AppError, AuthError
+from app.core.errors import AppError, AuthError, NotFound
 from app.modules.auth.models import User
-from app.modules.integrations import outbound, service
+from app.modules.integrations import files, outbound, service
 from app.modules.notifications.service import notify
 from app.modules.crm.service import get_lead_scoped
 from app.modules.audit.service import record
-from app.modules.integrations.models import BotCommand, BotMessage, IntegrationEvent
+from app.modules.integrations.models import BotCommand, BotFile, BotMessage, IntegrationEvent
 from app.modules.support.schemas import MessageOut, SendIn
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
@@ -80,7 +83,7 @@ async def lead_messages(
     rows = await session.scalars(
         select(BotMessage).where(BotMessage.conversation_id == lead.external_id).order_by(BotMessage.sent_at, BotMessage.id).limit(500)
     )
-    return list(rows)
+    return await files.messages_out(session, list(rows))
 
 
 
@@ -95,11 +98,56 @@ async def send_to_lead(
     lead = await get_lead_scoped(session, principal, lead_id, "leads.edit")
     if lead.external_source != service.SOURCE or not lead.external_id:
         raise AppError("This lead did not come from the bot", code="not_a_bot_lead")
-    cmd = outbound.send_text(session, lead.external_id, data.text, await session.get(User, principal.id))
+    location = data.location.model_dump() if data.location else None
+    cmd = outbound.send_text(session, lead.external_id, data.text, await session.get(User, principal.id), location)
     await session.flush()
     record(session, actor_id=principal.id, action="lead.message", entity=lead, meta={"command_id": cmd.id})
     await session.commit()
     return {"ok": True, "command_id": cmd.id}
+
+
+@router.post("/bot/leads/{lead_id}/files", status_code=202)
+async def send_file_to_lead(
+    lead_id: int,
+    file: UploadFile = File(...),
+    caption: str | None = Form(None, max_length=1000),
+    kind: str | None = Form(None, pattern="^(voice|document|auto)$"),
+    principal: Principal = Depends(require("leads.edit")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """A photo, video, voice message or file for the customer behind a bot lead."""
+    lead = await get_lead_scoped(session, principal, lead_id, "leads.edit")
+    if lead.external_source != service.SOURCE or not lead.external_id:
+        raise AppError("This lead did not come from the bot", code="not_a_bot_lead")
+    data = await file.read(files.MAX_SIZE + 1)
+    cmd = await outbound.attach(session, lead.external_id, data, file.filename, file.content_type, caption, kind,
+                                await session.get(User, principal.id))
+    await session.flush()
+    record(session, actor_id=principal.id, action="lead.file", entity=lead,
+           meta={"command_id": cmd.id, "kind": cmd.payload["media"]["kind"]})
+    await session.commit()
+    return {"ok": True, "command_id": cmd.id}
+
+
+@router.get("/files/{key}")
+async def open_file(key: str, exp: int = Query(...), sig: str = Query(..., max_length=64),
+                    session: AsyncSession = Depends(get_session)) -> Response:
+    """A chat photo, voice message or file, through the signed link the chat gave the browser."""
+    if not files.valid_key(key) or not files.link_ok(key, exp, sig):
+        raise AuthError("Link expired", code="invalid_signature")
+    row = await session.scalar(select(BotFile).where(BotFile.key == key))
+    if row is None:
+        raise NotFound("File not found", code="not_found")
+    try:
+        data = files.read(row)
+    except OSError as exc:
+        raise NotFound("File not found", code="not_found") from exc
+    name = quote(row.name or f"{row.kind}-{row.key[:8]}")
+    return Response(data, media_type=row.mime, headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{name}",
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 # ------------------------------------------------------------------ the bot pulls its work
@@ -108,12 +156,12 @@ RESEND_AFTER = 120      # a command handed out but not acknowledged is handed ou
 MAX_ATTEMPTS = 5
 
 
-async def _signed(request: Request) -> dict:
+async def _signed(request: Request, max_body: int = 64 * 1024) -> dict:
     secret = get_settings().bot_webhook_secret
     if not secret:
         raise IntegrationDisabled("BOT_WEBHOOK_SECRET is not set")
     body = await request.body()
-    if len(body) > 64 * 1024 or not service.valid_signature(secret, body, request.headers.get("X-Cora-Signature")):
+    if len(body) > max_body or not service.valid_signature(secret, body, request.headers.get("X-Cora-Signature")):
         raise AuthError("Bad signature", code="invalid_signature")
     try:
         data = json.loads(body)
@@ -165,3 +213,39 @@ async def ack_commands(request: Request, session: AsyncSession = Depends(get_ses
         done += 1
     await session.commit()
     return {"ok": True, "acknowledged": done}
+
+
+# ------------------------------------------------------------------ files between the bot and the Hub
+@router.post("/bot/files/pull")
+async def bot_pull_file(request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+    """The bot fetches a file staff attached here, to send it to the customer."""
+    data = await _signed(request)
+    key = files.valid_key(data.get("key"))
+    row = await session.scalar(select(BotFile).where(BotFile.key == key)) if key else None
+    if row is None:
+        raise NotFound("File not found", code="not_found")
+    try:
+        return Response(files.read(row), media_type=row.mime)
+    except OSError as exc:
+        raise NotFound("File not found", code="not_found") from exc
+
+
+@router.post("/bot/files")
+async def bot_push_file(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    """A photo, voice message, video or file the customer sent in the bot (its chat line names it by key)."""
+    data = await _signed(request, max_body=files.MAX_SIZE * 4 // 3 + 64 * 1024)
+    key = files.valid_key(data.get("key"))
+    conv = str(data.get("conversation_id") or "")[:64]
+    if not key or not conv:
+        raise AppError("Bad body", code="bad_request")
+    try:
+        raw = base64.b64decode(str(data.get("data") or ""), validate=True)
+    except (ValueError, TypeError) as exc:
+        raise AppError("Bad body", code="bad_request") from exc
+    name = str(data.get("name") or "")[:200] or None
+    mime = files.guess_mime(name, str(data.get("mime") or "") or None)
+    kind = str(data.get("kind") or "")
+    row = await files.save(session, raw, conversation_id=conv, kind=kind if kind in files.KINDS else files.kind_for(mime, name),
+                           mime=mime, name=name, direction="in", key=key)
+    await session.commit()
+    return {"ok": True, "key": row.key}

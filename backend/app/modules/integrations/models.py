@@ -31,6 +31,24 @@ class BotMessage(IdMixin, Base):
     text: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     digest: Mapped[str] = mapped_column(String(32))
+    file_key: Mapped[str | None] = mapped_column(String(32))  # a photo, voice, file... (BotFile.key)
+
+
+class BotFile(IdMixin, Base):
+    """A photo, voice message, video or file in a bot conversation, either way (customer <-> staff)."""
+
+    __tablename__ = "bot_files"
+
+    key: Mapped[str] = mapped_column(String(32), unique=True)
+    conversation_id: Mapped[str] = mapped_column(String(64), index=True)
+    direction: Mapped[str] = mapped_column(String(8))  # in (from the customer) | out (to the customer)
+    kind: Mapped[str] = mapped_column(String(16))  # photo | video | voice | audio | document | animation | video_note
+    name: Mapped[str | None] = mapped_column(String(200))
+    mime: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(default=0)
+    path: Mapped[str] = mapped_column(String(300))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class BotCommand(IdMixin, Base):

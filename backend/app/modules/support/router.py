@@ -4,7 +4,7 @@ Each admin sees the tickets they are responsible for; whoever has the `all`
 scope (the superadmin always) sees every ticket.
 """
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +16,7 @@ from app.modules.audit.service import record, snapshot
 from app.modules.customers.models import Customer
 from app.modules.customers.service import ensure_user
 from app.modules.auth.models import User
-from app.modules.integrations import outbound
+from app.modules.integrations import files, outbound
 from app.modules.integrations.models import BotMessage
 from app.modules.notifications.service import notify
 from app.modules.support import schemas as s
@@ -106,7 +106,7 @@ async def ticket_messages(
         select(BotMessage).where(BotMessage.conversation_id == ticket.conversation_id)
         .order_by(BotMessage.sent_at, BotMessage.id).limit(500)
     )
-    return list(rows)
+    return await files.messages_out(session, list(rows))
 
 
 @router.patch("/{ticket_id}", response_model=s.TicketOut)
@@ -143,8 +143,30 @@ async def send_to_customer(
 ) -> dict:
     """Write to the customer: the bot delivers it in a few seconds."""
     ticket = await _get(session, principal, ticket_id, "support.manage")
-    cmd = outbound.send_text(session, ticket.conversation_id, data.text, await session.get(User, principal.id))
+    location = data.location.model_dump() if data.location else None
+    cmd = outbound.send_text(session, ticket.conversation_id, data.text, await session.get(User, principal.id), location)
     await session.flush()
     record(session, actor_id=principal.id, action="support.message", entity=ticket, meta={"command_id": cmd.id})
+    await session.commit()
+    return {"ok": True, "command_id": cmd.id}
+
+
+@router.post("/{ticket_id}/files", status_code=202)
+async def send_file_to_customer(
+    ticket_id: int,
+    file: UploadFile = File(...),
+    caption: str | None = Form(None, max_length=1000),
+    kind: str | None = Form(None, pattern="^(voice|document|auto)$"),
+    principal: Principal = Depends(require("support.manage")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """A photo, video, voice message or file for the customer: the bot delivers it in a few seconds."""
+    ticket = await _get(session, principal, ticket_id, "support.manage")
+    data = await file.read(files.MAX_SIZE + 1)
+    cmd = await outbound.attach(session, ticket.conversation_id, data, file.filename, file.content_type, caption, kind,
+                                await session.get(User, principal.id))
+    await session.flush()
+    record(session, actor_id=principal.id, action="support.file", entity=ticket,
+           meta={"command_id": cmd.id, "kind": cmd.payload["media"]["kind"]})
     await session.commit()
     return {"ok": True, "command_id": cmd.id}

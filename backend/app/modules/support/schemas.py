@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.core.schemas import ORMModel
 
@@ -34,12 +34,36 @@ class TicketUpdate(BaseModel):
     responsible_id: int | None = None
 
 
-class MessageOut(ORMModel):
+class FileOut(BaseModel):
+    url: str
+    kind: str
+    name: str | None
+    mime: str
+    size: int
+
+
+class MessageOut(BaseModel):
     id: int
     role: str
     text: str
     sent_at: datetime
+    file: FileOut | None = None
+
+
+class LocationIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
 
 
 class SendIn(BaseModel):
-    text: str = Field(min_length=1, max_length=3000)
+    """A text message, or a map pin (the text then goes as a caption after it)."""
+
+    text: str | None = Field(None, max_length=3000)
+    location: LocationIn | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> "SendIn":
+        self.text = (self.text or "").strip() or None
+        if not self.text and not self.location:
+            raise ValueError("Write a message or choose a location")
+        return self

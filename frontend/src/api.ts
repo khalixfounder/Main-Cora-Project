@@ -86,12 +86,13 @@ export function qs(params?: Query): string {
 
 async function raw(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const form = body instanceof FormData;
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   if (tokens.access) headers.Authorization = `Bearer ${tokens.access}`;
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
   });
   if (res.status === 401 && retry && !path.startsWith("/auth/login")) {
     if (await tryRefresh()) return raw(method, path, body, false);
@@ -115,6 +116,8 @@ export const api = {
   patch: <T,>(path: string, body: unknown) => request<T>("PATCH", path, body),
   put: <T,>(path: string, body: unknown) => request<T>("PUT", path, body),
   del: <T,>(path: string) => request<T>("DELETE", path),
+  /** multipart/form-data (file uploads). */
+  upload: <T,>(path: string, form: FormData) => request<T>("POST", path, form),
   /** Download a file (CSV export) with the auth header. */
   async download(path: string, filename: string, params?: Query) {
     const res = await raw("GET", path + qs(params));

@@ -179,7 +179,8 @@ export type BotInfo = {
   kind?: string | null;
 };
 
-export type BotMessage = { id: number; role: string; text: string; sent_at: string };
+export type BotFile = { url: string; kind: string; name: string | null; mime: string; size: number };
+export type BotMessage = { id: number; role: string; text: string; sent_at: string; file?: BotFile | null };
 
 export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
 
