@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -9,6 +9,8 @@ from app.core.schemas import ORMModel
 CustomerStatus = Literal["new", "active", "suspended", "blocked"]
 SubscriptionStatus = Literal["trial", "active", "overdue", "blocked"]
 Provider = Literal["manual", "bitopay", "atmos"]
+Currency = Literal["TJS", "UZS", "USD"]
+Prices = dict[Currency, Annotated[Decimal, Field(ge=0)]]
 
 
 # ------------------------------------------------------------------ tariffs
@@ -19,7 +21,8 @@ class TariffIn(BaseModel):
     product: str | None = None
     months: int = Field(default=1, ge=0, le=60)
     price: Decimal = Field(default=Decimal(0), ge=0)
-    currency: str = Field(default="TJS", min_length=3, max_length=3)
+    currency: Currency = "TJS"
+    prices: Prices = {}
     is_trial: bool = False
     trial_days: int | None = Field(default=None, ge=1, le=365)
     is_active: bool = True
@@ -31,7 +34,8 @@ class TariffUpdate(BaseModel):
     product: str | None = None
     months: int | None = Field(default=None, ge=0, le=60)
     price: Decimal | None = Field(default=None, ge=0)
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    currency: Currency | None = None
+    prices: Prices | None = None
     is_trial: bool | None = None
     trial_days: int | None = Field(default=None, ge=1, le=365)
     is_active: bool | None = None
@@ -45,6 +49,7 @@ class TariffOut(ORMModel):
     months: int
     price: Decimal
     currency: str
+    prices: dict = {}
     is_trial: bool
     trial_days: int | None
     is_active: bool
@@ -63,6 +68,7 @@ class CustomerBase(BaseModel):
     business_type: str | None = Field(default=None, max_length=80)
     product: str | None = Field(default=None, max_length=32)
     tariff_id: int | None = None
+    currency: Currency | None = None
     attached_partner_id: int | None = None
     attached_until: datetime | None = None
     notes: str | None = None
@@ -105,6 +111,7 @@ class CustomerOut(ORMModel):
     business_type: str | None
     product: str | None
     tariff_id: int | None
+    currency: str
     attached_user_id: int | None
     attached_partner_id: int | None
     attached_until: datetime | None
@@ -151,7 +158,7 @@ class SubscriptionOut(ORMModel):
 
 class PaymentCreate(BaseModel):
     amount: Decimal = Field(gt=0)
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    currency: Currency | None = None
     provider: Provider = "manual"
     tariff_id: int | None = Field(default=None, description="Bo'sh bo'lsa, mijozning tarifi")
     months: int | None = Field(default=None, ge=1, le=60, description="Bo'sh bo'lsa, tarif muddati")
@@ -179,6 +186,7 @@ class PaymentOut(ORMModel):
     note: str | None
     created_by_id: int | None
     created_at: datetime
+    customer_name: str | None = None
 
 
 class BlockIn(BaseModel):

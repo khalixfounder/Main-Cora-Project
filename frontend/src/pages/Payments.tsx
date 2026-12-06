@@ -2,7 +2,7 @@ import { useSearchParams, Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Icon, Pager, PaymentBadge, Spinner, useAction } from "../components/ui";
-import { fmtDate, fmtMoney, plural, PAYMENT_STATUSES, PROVIDER_KEYS } from "../format";
+import { fmtDate, fmtMoney, plural, PAYMENT_STATUSES, sumByCurrency, PROVIDER_KEYS } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Page, Payment } from "../types";
@@ -34,7 +34,7 @@ export default function PaymentsPage() {
     paid_to: to ? `${to}T23:59:59+05:00` : undefined,
   });
 
-  const total = (data?.items ?? []).filter((p) => p.status === "confirmed").reduce((s, p) => s + Number(p.amount), 0);
+  const total = sumByCurrency((data?.items ?? []).filter((p) => p.status === "confirmed"));
 
   return (
     <>
@@ -61,7 +61,7 @@ export default function PaymentsPage() {
           </select>
           <input className="input" type="date" value={from} onChange={(e) => setParam("from", e.target.value)} title={t("common.from")} />
           <input className="input" type="date" value={to} onChange={(e) => setParam("to", e.target.value)} title={t("common.to")} />
-          {data && <span className="muted" style={{ alignSelf: "center" }}>{t("payments.pageTotal")}: <b>{fmtMoney(total)}</b></span>}
+          {data && <span className="muted" style={{ alignSelf: "center" }}>{t("payments.pageTotal")}: <b>{total}</b></span>}
         </div>
         {error && <div className="card-pad"><ErrorBox error={error} /></div>}
         {loading && !data ? <Spinner /> : data && data.items.length ? (

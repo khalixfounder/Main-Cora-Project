@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Icon, Spinner, useAction } from "../components/ui";
-import { fmtDate, fmtMoney, plural } from "../format";
+import { fmtDate, fmtMoney, plural, sumByCurrency } from "../format";
 import { useApi } from "../hooks";
 import { currentLang, useI18n } from "../i18n";
 import type { Debtor } from "../types";
@@ -18,7 +18,7 @@ export default function DebtorsPage() {
   const { run } = useAction();
   const params = { region, attached_user_id: user, min_days: minDays };
   const { data, error, loading } = useApi<Debtor[]>("/customers/debtors", params);
-  const sum = (data ?? []).reduce((s, d) => s + Number(d.expected_amount ?? 0), 0);
+  const sum = sumByCurrency((data ?? []).map((d) => ({ amount: d.expected_amount, currency: d.currency })));
 
   return (
     <>
@@ -35,7 +35,7 @@ export default function DebtorsPage() {
       </div>
       <div className="grid grid-2" style={{ marginBottom: 16 }}>
         <div className="card stat"><div className="label">{t("debt.count")}</div><div className="value">{data?.length ?? "—"}</div></div>
-        <div className="card stat"><div className="label">{t("debt.expected")}</div><div className="value">{fmtMoney(sum)}</div></div>
+        <div className="card stat"><div className="label">{t("debt.expected")}</div><div className="value">{sum}</div></div>
       </div>
       <div className="card">
         <div className="filters">

@@ -44,7 +44,7 @@ async def create_tariff(
     principal: Principal = Depends(require("tariffs.manage")),
     session: AsyncSession = Depends(get_session),
 ):
-    tariff = Tariff(**data.model_dump())
+    tariff = Tariff(**{**data.model_dump(), "prices": service.prices_json(data.prices)})
     session.add(tariff)
     await session.flush()
     record(session, actor_id=principal.id, action="tariff.create", entity=tariff, after=snapshot(tariff))
@@ -62,7 +62,7 @@ async def update_tariff(
     tariff = await service.get_tariff(session, tariff_id)
     before = snapshot(tariff)
     for key, value in data.model_dump(exclude_unset=True).items():
-        setattr(tariff, key, value)
+        setattr(tariff, key, service.prices_json(value) if key == "prices" else value)
     record(session, actor_id=principal.id, action="tariff.update", entity=tariff, before=before, after=snapshot(tariff))
     await session.commit()
     return tariff
@@ -163,12 +163,13 @@ async def _debtors(session, principal, region, attached_user_id, product, min_da
         days = (now - customer.next_payment_at).days if customer.next_payment_at else 0
         if min_days and days < min_days:
             continue
+        amount, currency = service.expected_payment(customer, tariff)
         result.append(
             s.DebtorOut(
                 customer=s.CustomerOut.model_validate(customer),
                 days_overdue=days,
-                expected_amount=tariff.price if tariff else None,
-                currency=tariff.currency if tariff else None,
+                expected_amount=amount,
+                currency=currency,
             )
         )
     return result

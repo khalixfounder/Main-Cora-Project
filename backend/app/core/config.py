@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     superadmin_password: str | None = None
     superadmin_name: str = "Superadmin"
 
+    # Shared secret with the Cora AI Telegram bot (its CRM_WEBHOOK_SECRET). Empty = webhook off.
+    bot_webhook_secret: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

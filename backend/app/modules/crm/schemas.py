@@ -122,6 +122,8 @@ class LeadOut(ORMModel):
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    origin_tag: str | None = None
+    external_source: str | None = None
     extra: dict
 
 

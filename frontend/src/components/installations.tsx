@@ -1,13 +1,29 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, PROVIDER_KEYS, toDateInput } from "../format";
+import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, toDateInput } from "../format";
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
 import { Field, Modal, SubBadge, useAction } from "./ui";
 import { PhoneInput } from "./phone";
+
+/* ---------------------------------------------------------- currency pick */
+
+export function CurrencySwitch({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  const { settings } = useAuth();
+  const list = settings?.currencies?.length ? settings.currencies : [...CURRENCIES];
+  return (
+    <div className="seg" role="group">
+      {list.map((c) => (
+        <button type="button" key={c} className={c === value ? "on" : ""} onClick={() => onChange(c)}>
+          {c === "USD" ? "$ USD" : c === "UZS" ? "UZS so'm" : "TJS"}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /* ------------------------------------------------------ installation form */
 
@@ -15,7 +31,7 @@ type FormState = Record<string, string>;
 
 const FIELDS = [
   "business_name", "owner_name", "phone", "region", "address", "business_type", "product",
-  "devices_count", "branches_count", "attached_user_id", "installed_by_id", "bito_id", "tg_id", "notes",
+  "devices_count", "branches_count", "attached_user_id", "installed_by_id", "bito_id", "tg_id", "notes", "currency",
 ] as const;
 
 function toForm(c?: Customer): FormState {
@@ -46,7 +62,11 @@ export function InstallationForm({ customer, onClose, onSaved }: {
 }) {
   const { settings, users, me, can } = useAuth();
   const { t } = useI18n();
-  const [f, setF] = useState<FormState>(() => toForm(customer));
+  const [f, setF] = useState<FormState>(() => {
+    const init = toForm(customer);
+    if (!init.currency) init.currency = settings?.default_currency ?? "TJS";
+    return init;
+  });
   const { busy, run } = useAction();
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
   const trialDays = settings?.trial_days ?? 14;
@@ -112,6 +132,9 @@ export function InstallationForm({ customer, onClose, onSaved }: {
             {settings?.products.map((p) => <option key={p}>{p}</option>)}
           </select>
         </Field>
+        <Field label={t("f.currency")} hint={t("f.currency.hint")}>
+          <CurrencySwitch value={f.currency} onChange={(c) => setF((s) => ({ ...s, currency: c }))} />
+        </Field>
         <Field label={t("f.businessType")}>
           <input className="input" value={f.business_type} onChange={set("business_type")} placeholder={t("f.businessType.ph")} />
         </Field>
@@ -176,8 +199,11 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   const { t } = useI18n();
   const tariffs = useApi<Tariff[]>("/tariffs");
   const plans = (tariffs.data ?? []).filter((x) => x.months > 0 && !x.is_trial);
+  const { settings } = useAuth();
   const [tariffId, setTariffId] = useState<number | null>(customer.tariff_id);
+  const [currency, setCurrency] = useState<string>(customer.currency || settings?.default_currency || "TJS");
   const [amount, setAmount] = useState("");
+  const [amountTouched, setAmountTouched] = useState(false);
   const [provider, setProvider] = useState("manual");
   const [paidAt, setPaidAt] = useState(toDateInput(new Date().toISOString()));
   const [url, setUrl] = useState("");
@@ -187,9 +213,16 @@ export function PaymentModal({ customer, onClose, onSaved }: {
 
   const plan = plans.find((p) => p.id === tariffId) ?? null;
 
+  // Fill the amount from the tariff in the chosen currency until the user types their own.
+  useEffect(() => {
+    if (amountTouched) return;
+    const p = priceIn(plan, currency);
+    setAmount(p === null ? "" : String(p));
+  }, [plan, currency, amountTouched]);
+
   const pick = (tr: Tariff) => {
     setTariffId(tr.id);
-    if (Number(tr.price) > 0) setAmount(String(Number(tr.price)));
+    setAmountTouched(false);
   };
 
   const newDue = useMemo(() => {
@@ -206,6 +239,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
       () =>
         api.post<Payment>(`/customers/${customer.id}/payments`, {
           amount,
+          currency,
           tariff_id: tariffId,
           provider,
           paid_at: fromDateInput(paidAt),
@@ -229,6 +263,10 @@ export function PaymentModal({ customer, onClose, onSaved }: {
         </>
       }>
       <form id="payment-form" className="stack" onSubmit={submit}>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <div className="field"><span>{t("pay.currency")}</span></div>
+          <CurrencySwitch value={currency} onChange={(c) => { setCurrency(c); setAmountTouched(false); }} />
+        </div>
         <div>
           <div className="field"><span>{t("pay.period")}</span></div>
           <div className="plans" style={{ marginTop: 6 }}>
@@ -236,15 +274,16 @@ export function PaymentModal({ customer, onClose, onSaved }: {
               <button type="button" key={tr.id} className={`plan${tr.id === tariffId ? " selected" : ""}`} onClick={() => pick(tr)}>
                 <div className="m">{tr.months}</div>
                 <div className="small muted">{t("common.monthsShort")}</div>
-                <div className="p">{Number(tr.price) > 0 ? fmtMoney(tr.price, tr.currency) : t("pay.noPrice")}</div>
+                <div className="p">{priceIn(tr, currency) !== null ? fmtMoney(priceIn(tr, currency), currency) : t("pay.noPrice")}</div>
               </button>
             ))}
           </div>
           {plans.length === 0 && <div className="muted small">{t("pay.noTariffs")}</div>}
         </div>
         <div className="form-grid">
-          <Field label={t("pay.amount")} required>
-            <input className="input" type="number" min={1} step="any" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          <Field label={`${t("pay.amount")} (${t(`curName.${currency}`)})`} required>
+            <input className="input" type="number" min={0.01} step="any" value={amount}
+              onChange={(e) => { setAmount(e.target.value); setAmountTouched(true); }} required />
           </Field>
           <Field label={t("pay.method")}>
             <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>

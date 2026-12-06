@@ -118,6 +118,12 @@ export default function LeadsPage() {
 
   const board = useApi<Board>(pipelineId ? `/pipelines/${pipelineId}/board` : null, { q: dq, responsible_id: responsible });
 
+  // New leads from the Telegram bot show up without reloading the page.
+  useEffect(() => {
+    const id = setInterval(() => { if (dragId === null && document.visibilityState === "visible") board.reload(); }, 20_000);
+    return () => clearInterval(id);
+  }, [board.reload, dragId]);
+
   const drop = async (stageId: number) => {
     setOverStage(null);
     const id = dragId;
@@ -183,7 +189,11 @@ export default function LeadsPage() {
                 {col.leads.map((l) => (
                   <div key={l.id} className="lead-card" draggable={can("leads.edit")}
                     onDragStart={() => setDragId(l.id)} onClick={() => navigate(`/leads/${l.id}`)}>
-                    <div className="t">{l.title}</div>
+                    <div className="t">
+                      {l.external_source === "cora_bot" && <span className="ai-chip" title="Cora AI">AI</span>}
+                      {l.title}
+                      {l.extra?.bot?.tier && <span className={`tier tier-${l.extra.bot.tier}`}>{l.extra.bot.tier}</span>}
+                    </div>
                     <div className="m">
                       {l.phone && <span>{l.phone}</span>}
                       {l.product_interest && <span className="pill">{l.product_interest}</span>}

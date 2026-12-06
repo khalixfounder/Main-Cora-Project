@@ -1,16 +1,58 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { TaskList } from "../components/tasks";
-import { Badge, ErrorBox, Field, Modal, Spinner, useAction } from "../components/ui";
+import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
 import { fmtDateTime, sourceLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
-import type { Lead, LeadEvent, Pipeline } from "../types";
+import type { BotInfo, Lead, LeadEvent, Pipeline } from "../types";
 import { LeadForm } from "./Leads";
 
 const NOTE_KINDS = ["note", "call", "meeting", "message"] as const;
+
+function BotCard({ bot }: { bot: BotInfo }) {
+  const { t } = useI18n();
+  const rows: [string, string | null | undefined][] = [
+    [t("bot.budget"), bot.budget_exact_usd ? `$${bot.budget_exact_usd}` : bot.budget_usd ? `$${bot.budget_usd}` : null],
+    [t("bot.package"), bot.package],
+    [t("bot.modules"), bot.modules?.join(", ")],
+    [t("bot.pains"), bot.pains?.join(", ")],
+    [t("bot.goal"), bot.goal],
+    [t("bot.system"), bot.current_system],
+    [t("bot.branches"), bot.branches != null ? String(bot.branches) : null],
+    [t("bot.employees"), bot.employees != null ? String(bot.employees) : null],
+    [t("bot.loss"), bot.annual_loss],
+    [t("bot.demo"), bot.demo],
+    [t("bot.manager"), bot.manager],
+  ];
+  return (
+    <div className="card card-pad bot-card">
+      <div className="row" style={{ gap: 10, marginBottom: 12 }}>
+        <div className="integration-icon sm"><Icon name="bot" size={18} /></div>
+        <h2 className="grow">{t("bot.auditTitle")}</h2>
+        {bot.tier && <span className={`tier tier-${bot.tier}`}>{bot.tier}</span>}
+      </div>
+      {typeof bot.score === "number" && (
+        <div style={{ marginBottom: 14 }}>
+          <div className="row small" style={{ justifyContent: "space-between" }}>
+            <span className="muted">{t("bot.score")}</span><b>{bot.score}/100</b>
+          </div>
+          <div className="progress thin"><div style={{ width: `${Math.max(0, Math.min(100, bot.score))}%` }} /></div>
+        </div>
+      )}
+      <dl className="kv">
+        {rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
+      </dl>
+      {bot.conversation_url && (
+        <a className="btn sm" style={{ marginTop: 12 }} href={bot.conversation_url} target="_blank" rel="noreferrer">
+          <Icon name="external" size={14} /> {t("bot.openChat")}
+        </a>
+      )}
+    </div>
+  );
+}
 
 export default function LeadDetailPage() {
   const { id } = useParams();
@@ -44,7 +86,8 @@ export default function LeadDetailPage() {
       case "updated": return (p.fields ?? []).join(", ");
       case "converted": return <Link to={`/installations/${p.customer_id}`}>{t("common.installation")} #{p.customer_id}</Link>;
       case "task_created": case "task_done": return p.title;
-      case "created": return sourceLabel(p.source);
+      case "created": return p.via === "cora_bot" ? `${sourceLabel(p.source)} · Cora AI` : sourceLabel(p.source);
+      case "bot": return [t(`botEvent.${p.event}`), p.tier && `${t("bot.tier")} ${p.tier}`, p.manager].filter(Boolean).join(" · ");
       default: return null;
     }
   };
@@ -105,7 +148,7 @@ export default function LeadDetailPage() {
                     <b>{e.type === "note" ? t(`noteKind.${e.payload.kind ?? "note"}`) : t(`event.${e.type}`)}</b>
                     {" "}<span className="muted">{describe(e)}</span>
                   </div>
-                  <div className="when">{userName(e.actor_id)} · {fmtDateTime(e.created_at)}</div>
+                  <div className="when">{e.actor_id !== null ? userName(e.actor_id) : e.type === "bot" || e.payload.via === "cora_bot" ? "Cora AI" : t("common.system")} · {fmtDateTime(e.created_at)}</div>
                   {e.type === "note" && <div className="note">{e.payload.text}</div>}
                 </li>
               ))}
@@ -116,6 +159,7 @@ export default function LeadDetailPage() {
         </div>
 
         <div className="stack">
+          {l.extra?.bot && <BotCard bot={l.extra.bot} />}
           <div className="card card-pad">
             <h2 style={{ marginBottom: 14 }}>{t("lead.stage")}</h2>
             {pipeline && (

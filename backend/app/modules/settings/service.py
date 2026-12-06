@@ -11,6 +11,8 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
     "payment_reminder_days": (3, int, "To'lov muddatiga necha kun qolganda eslatiladi"),
     "attach_days": (90, int, "Mijozni hamkorga biriktirish muddati, kun (M4)"),
     "default_currency": ("TJS", str, "Asosiy valyuta"),
+    "bot_responsible_id": (0, int, "Bot lidlari uchun mas'ul xodim (0 = birinchi superadmin)"),
+    "currencies": (["TJS", "UZS", "USD"], list, "To'lov valyutalari"),
     "partners_enabled": (False, bool, "Hamkorlar moduli (M4) yoqilganmi"),
     "amo_sync_mode": ("off", str, "amoCRM rejimi: off | import | sync"),
     "regions": (

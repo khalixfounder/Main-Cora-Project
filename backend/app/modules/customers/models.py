@@ -13,6 +13,9 @@ PAYMENT_PROVIDERS = ("manual", "bitopay", "atmos")
 PAYMENT_STATUSES = ("pending", "confirmed", "cancelled")
 
 
+CURRENCIES = ("TJS", "UZS", "USD")
+
+
 class Tariff(IdMixin, TimestampMixin, Base):
     """Tariff table (1 / 3 / 6 / 12 months, free trial) managed from settings."""
 
@@ -23,6 +26,8 @@ class Tariff(IdMixin, TimestampMixin, Base):
     months: Mapped[int] = mapped_column(Integer, default=1)
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     currency: Mapped[str] = mapped_column(String(3), default="TJS")
+    # Price per currency, e.g. {"TJS": "300", "UZS": "350000", "USD": "28"}; `price` is the fallback.
+    prices: Mapped[dict] = mapped_column(JSONB, default=dict)
     is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
     trial_days: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -49,6 +54,8 @@ class Customer(IdMixin, TimestampMixin, Base):
     business_type: Mapped[str | None] = mapped_column(String(80))
     product: Mapped[str | None] = mapped_column(String(32))
     tariff_id: Mapped[int | None] = mapped_column(ForeignKey("tariffs.id", ondelete="SET NULL"))
+    # Currency the customer pays in (TJS, UZS, USD); follows the last confirmed payment.
+    currency: Mapped[str] = mapped_column(String(3), default="TJS")
 
     # Installation of Bito ERP / POS at this business ("ustanovka").
     installed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

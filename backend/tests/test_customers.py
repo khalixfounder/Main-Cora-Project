@@ -227,3 +227,24 @@ async def test_dashboard(client, admin):
     assert d["trial_ending"]["total"] == 1
     assert d["trial_ending"]["items"][0]["business_name"] == "I"
     assert "mrr" in d and "revenue_this_month" in d
+
+
+async def test_tariff_prices_per_currency_and_usd_payment(client, admin):
+    _, headers = admin
+    t = (await client.post("/tariffs", json={
+        "name": "Q", "months": 3, "price": "900", "currency": "TJS",
+        "prices": {"TJS": "900", "UZS": "1000000", "USD": "85"},
+    }, headers=headers)).json()
+    assert t["prices"] == {"TJS": "900", "UZS": "1000000", "USD": "85"}
+    c = (await client.post("/customers", json={"business_name": "Dollar Shop", "currency": "USD", "tariff_id": t["id"]},
+                           headers=headers)).json()
+    assert c["currency"] == "USD"
+    r = await client.post(f"/customers/{c['id']}/payments", json={
+        "tariff_id": t["id"], "amount": "85", "currency": "USD", "confirm": True,
+    }, headers=headers)
+    assert r.status_code in (200, 201), r.text
+    assert r.json()["currency"] == "USD"
+    dash = (await client.get("/reports/dashboard", headers=headers)).json()
+    assert dash["mrr"] == {"USD": "28.33"}
+    bad = await client.post(f"/customers/{c['id']}/payments", json={"amount": "1", "currency": "EUR"}, headers=headers)
+    assert bad.status_code == 422

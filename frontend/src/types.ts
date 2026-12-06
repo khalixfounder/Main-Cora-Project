@@ -36,6 +36,7 @@ export type Tariff = {
   months: number;
   price: string;
   currency: string;
+  prices: Record<string, string>;
   is_trial: boolean;
   trial_days: number | null;
   is_active: boolean;
@@ -56,6 +57,7 @@ export type Customer = {
   business_type: string | null;
   product: string | null;
   tariff_id: number | null;
+  currency: string;
   attached_user_id: number | null;
   status: CustStatus;
   subscription_status: SubStatus;
@@ -135,6 +137,32 @@ export type Lead = {
   archived_at: string | null;
   created_at: string;
   updated_at: string;
+  origin_tag?: string | null;
+  external_source?: string | null;
+  extra?: { bot?: BotInfo } & Record<string, unknown>;
+};
+
+export type BotInfo = {
+  conversation_id?: number | string;
+  conversation_url?: string | null;
+  tier?: string | null;
+  score?: number | null;
+  package?: string | null;
+  budget_usd?: string | null;
+  budget_exact_usd?: number | null;
+  modules?: string[];
+  tags?: string[];
+  pains?: string[];
+  goal?: string | null;
+  urgency?: string | null;
+  branches?: number | null;
+  employees?: number | null;
+  current_system?: string | null;
+  annual_loss?: string | null;
+  demo?: string | null;
+  language?: string | null;
+  channel?: string | null;
+  manager?: string | null;
 };
 
 export type LeadEvent = { id: number; lead_id: number; type: string; actor_id: number | null; payload: Record<string, any>; created_at: string };
@@ -184,6 +212,8 @@ export type Settings = {
   payment_reminder_days: number;
   attach_days: number;
   default_currency: string;
+  currencies: string[];
+  bot_responsible_id: number;
   partners_enabled: boolean;
   amo_sync_mode: string;
   regions: string[];

@@ -12,14 +12,54 @@ from app.core.dates import month_bounds
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, require, scope_filter
 from app.modules.crm.models import Lead
-from app.modules.customers.models import Customer, Payment, Tariff
+from app.modules.customers.models import Customer, Payment, Subscription, Tariff
 from app.modules.customers.schemas import CustomerOut
+from app.modules.customers.service import expected_payment
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 
 def _by_currency(rows) -> dict[str, str]:
     return {cur: str(round(total or 0, 2)) for cur, total in rows if cur}
+
+
+def _add(totals: dict, currency: str | None, amount) -> None:
+    if currency and amount:
+        totals[currency] = totals.get(currency, 0) + amount
+
+
+def _fmt(totals: dict) -> dict[str, str]:
+    return {cur: str(round(v, 2)) for cur, v in totals.items()}
+
+
+async def _mrr(session: AsyncSession) -> dict[str, str]:
+    """Monthly value of each active customer's latest paid period, per currency (what they actually pay)."""
+    now = utcnow()
+    latest = (
+        select(Subscription.customer_id, Subscription.amount, Subscription.months, Subscription.currency)
+        .join(Customer, Customer.id == Subscription.customer_id)
+        .where(
+            Customer.archived_at.is_(None), Customer.subscription_status == "active",
+            Subscription.is_trial.is_(False), Subscription.months > 0, Subscription.ends_at > now,
+        )
+        .order_by(Subscription.customer_id, Subscription.ends_at.desc())
+        .distinct(Subscription.customer_id)
+    )
+    totals: dict = {}
+    for _, amount, months, currency in (await session.execute(latest)).all():
+        _add(totals, currency, amount / months)
+    return _fmt(totals)
+
+
+async def _expected(session: AsyncSession, *conditions) -> dict[str, str]:
+    totals: dict = {}
+    rows = await session.execute(
+        select(Customer, Tariff).outerjoin(Tariff, Tariff.id == Customer.tariff_id).where(*conditions)
+    )
+    for customer, tariff in rows.all():
+        amount, currency = expected_payment(customer, tariff)
+        _add(totals, currency, amount)
+    return _fmt(totals)
 
 
 @router.get("/subscriptions")
@@ -46,25 +86,12 @@ async def subscriptions_report(
         select(func.count()).select_from(Payment)
         .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end)
     )
-    mrr = await session.execute(
-        select(Tariff.currency, func.sum(Tariff.price / Tariff.months))
-        .join(Customer, Customer.tariff_id == Tariff.id)
-        .where(live, Customer.subscription_status == "active", Tariff.months > 0)
-        .group_by(Tariff.currency)
+    mrr = await _mrr(session)
+    expected = await _expected(
+        session, live, Customer.subscription_status.in_(("trial", "active", "overdue")),
+        Customer.next_payment_at >= start, Customer.next_payment_at < end,
     )
-    expected = await session.execute(
-        select(Tariff.currency, func.sum(Tariff.price))
-        .join(Customer, Customer.tariff_id == Tariff.id)
-        .where(live, Customer.subscription_status.in_(("trial", "active", "overdue")),
-               Customer.next_payment_at >= start, Customer.next_payment_at < end)
-        .group_by(Tariff.currency)
-    )
-    overdue_amount = await session.execute(
-        select(Tariff.currency, func.sum(Tariff.price))
-        .join(Customer, Customer.tariff_id == Tariff.id)
-        .where(live, Customer.subscription_status == "overdue")
-        .group_by(Tariff.currency)
-    )
+    overdue_amount = await _expected(session, live, Customer.subscription_status == "overdue")
     by_status = dict(
         (await session.execute(
             select(Customer.subscription_status, func.count()).where(live).group_by(Customer.subscription_status)
@@ -80,9 +107,9 @@ async def subscriptions_report(
         "month": f"{year:04d}-{mon:02d}",
         "revenue": _by_currency(revenue.all()),
         "payments_count": payments_count or 0,
-        "mrr": _by_currency(mrr.all()),
-        "expected_payments": _by_currency(expected.all()),
-        "overdue_amount": _by_currency(overdue_amount.all()),
+        "mrr": mrr,
+        "expected_payments": expected,
+        "overdue_amount": overdue_amount,
         "customers_by_status": by_status,
         "new_customers": new_customers or 0,
         "churned_customers": churned or 0,
@@ -183,11 +210,5 @@ async def dashboard(
             select(func.count()).select_from(Payment).where(Payment.status == "pending")
         ) or 0
     if principal.has("reports.view"):
-        mrr = await session.execute(
-            select(Tariff.currency, func.sum(Tariff.price / Tariff.months))
-            .join(Customer, Customer.tariff_id == Tariff.id)
-            .where(Customer.archived_at.is_(None), Customer.subscription_status == "active", Tariff.months > 0)
-            .group_by(Tariff.currency)
-        )
-        result["mrr"] = _by_currency(mrr.all())
+        result["mrr"] = await _mrr(session)
     return result

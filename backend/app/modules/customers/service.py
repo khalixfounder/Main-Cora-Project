@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,36 @@ from app.modules.notifications.service import notify, notify_many
 from app.modules.settings.service import get_value
 
 ACTIVE_BILLING = ("trial", "active")
+
+
+def price_in(tariff: Tariff | None, currency: str | None) -> Decimal | None:
+    """Tariff price in `currency`: the per-currency price, else the base price if it is that currency."""
+    if tariff is None or not currency:
+        return None
+    value = (tariff.prices or {}).get(currency)
+    if value not in (None, ""):
+        amount = Decimal(str(value))
+        return amount if amount > 0 else None
+    if tariff.currency == currency and tariff.price and tariff.price > 0:
+        return tariff.price
+    return None
+
+
+def expected_payment(customer: Customer, tariff: Tariff | None) -> tuple[Decimal | None, str | None]:
+    """What the customer is expected to pay next, in their own currency when the tariff has that price."""
+    if tariff is None:
+        return None, None
+    amount = price_in(tariff, customer.currency)
+    if amount is not None:
+        return amount, customer.currency
+    if tariff.price and tariff.price > 0:
+        return tariff.price, tariff.currency
+    return None, None
+
+
+def prices_json(prices: dict | None) -> dict:
+    """Decimals -> strings for the JSONB column; zero or empty prices are dropped."""
+    return {cur: str(v) for cur, v in (prices or {}).items() if v is not None and Decimal(str(v)) > 0}
 
 
 async def get_tariff(session: AsyncSession, tariff_id: int | None) -> Tariff | None:
@@ -61,6 +92,7 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
     if data["installed_by_id"] != principal.id:
         await ensure_user(session, data["installed_by_id"])
     trial_start = data["installed_at"]
+    data["currency"] = data.get("currency") or await get_value(session, "default_currency")
     customer = Customer(
         **{**data, "attached_user_id": attached_user_id, "created_by_id": principal.id},
         created_at=now,
@@ -87,7 +119,7 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
             ends_at=customer.next_payment_at,
             months=0,
             amount=0,
-            currency=tariff.currency if tariff else await get_value(session, "default_currency"),
+            currency=customer.currency,
             is_trial=True,
         )
     if customer.status == "blocked" or customer.subscription_status == "blocked":
@@ -180,6 +212,7 @@ async def confirm_payment(session: AsyncSession, principal: Principal, payment: 
     customer.subscription_status = "active"
     if tariff is not None:
         customer.tariff_id = tariff.id
+    customer.currency = payment.currency
     if customer.status != "active":
         customer.status = "active"
     apply_status_side_effects(customer, now)

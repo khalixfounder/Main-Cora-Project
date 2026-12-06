@@ -2,27 +2,43 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Field, Icon, Spinner, useAction } from "../components/ui";
-import { fmtMoney, plural } from "../format";
+import { CURRENCIES, fmtDateTime, fmtMoney, plural } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Pipeline, Tariff } from "../types";
 
 function TariffsTab() {
   const { t } = useI18n();
+  const { settings } = useAuth();
+  const currencies = settings?.currencies?.length ? settings.currencies : [...CURRENCIES];
   const tariffs = useApi<Tariff[]>("/tariffs", { include_inactive: true });
   const [rows, setRows] = useState<Tariff[]>([]);
-  const [newT, setNewT] = useState({ name: "", months: "1", price: "" });
+  const [newT, setNewT] = useState<{ name: string; months: string; prices: Record<string, string> }>({ name: "", months: "1", prices: {} });
   const { busy, run } = useAction();
 
-  useEffect(() => setRows(tariffs.data ?? []), [tariffs.data]);
+  // Older tariffs only have `price` + `currency`; show that in its column.
+  const withPrices = (x: Tariff): Tariff => {
+    const prices = { ...(x.prices ?? {}) };
+    if (!prices[x.currency] && Number(x.price) > 0) prices[x.currency] = String(Number(x.price));
+    return { ...x, prices };
+  };
+  useEffect(() => setRows((tariffs.data ?? []).map(withPrices)), [tariffs.data]);
   const edit = (id: number, patch: Partial<Tariff>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const setPrice = (r: Tariff, cur: string, v: string) => edit(r.id, { prices: { ...r.prices, [cur]: v } });
+
+  const body = (name: string, months: number, prices: Record<string, string>) => {
+    const clean = Object.fromEntries(Object.entries(prices).filter(([, v]) => v !== "" && Number(v) > 0));
+    const base = currencies.find((c) => clean[c]) ?? currencies[0];
+    return { name, months, prices: clean, price: clean[base] ?? "0", currency: base };
+  };
 
   const save = async (x: Tariff) => {
-    if (await run(() => api.patch(`/tariffs/${x.id}`, { name: x.name, months: x.months, price: x.price || "0", is_active: x.is_active }), t("common.saved"))) tariffs.reload();
+    if (await run(() => api.patch(`/tariffs/${x.id}`, { ...body(x.name, x.months, x.prices), is_active: x.is_active }), t("common.saved"))) tariffs.reload();
   };
   const add = async () => {
-    const ok = await run(() => api.post("/tariffs", { name: newT.name || plural(Number(newT.months), "months.n"), months: Number(newT.months), price: newT.price || "0", position: rows.length }), t("common.added"));
-    if (ok) { setNewT({ name: "", months: "1", price: "" }); tariffs.reload(); }
+    const months = Number(newT.months);
+    const ok = await run(() => api.post("/tariffs", { ...body(newT.name || plural(months, "months.n"), months, newT.prices), position: rows.length }), t("common.added"));
+    if (ok) { setNewT({ name: "", months: "1", prices: {} }); tariffs.reload(); }
   };
 
   if (!tariffs.data) return <Spinner />;
@@ -34,33 +50,112 @@ function TariffsTab() {
           <div className="small muted">{t("set.tariffs.hint")}</div>
         </div>
       </div>
-      <table className="table">
-        <thead><tr><th>{t("common.name")}</th><th style={{ width: 110 }}>{t("set.months")}</th><th style={{ width: 200 }}>{t("set.price")}</th><th>{t("set.perMonth")}</th><th>{t("col.status")}</th><th /></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              <td><input className="input" value={r.name} onChange={(e) => edit(r.id, { name: e.target.value })} /></td>
-              <td><input className="input" type="number" min={1} value={r.months} onChange={(e) => edit(r.id, { months: Number(e.target.value) })} /></td>
-              <td><input className="input" type="number" min={0} step="any" value={Number(r.price) || ""} placeholder="0" onChange={(e) => edit(r.id, { price: e.target.value })} /></td>
-              <td className="muted nowrap">{r.months > 0 && Number(r.price) > 0 ? fmtMoney(Number(r.price) / r.months, r.currency) : "—"}</td>
-              <td>
-                <label className="check">
-                  <input type="checkbox" checked={r.is_active} onChange={(e) => edit(r.id, { is_active: e.target.checked })} />
-                  {r.is_active ? <Badge tone="success">{t("team.active")}</Badge> : <Badge>{t("set.off")}</Badge>}
-                </label>
-              </td>
-              <td className="right"><button className="btn sm primary" disabled={busy} onClick={() => save(r)}>{t("common.save")}</button></td>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t("common.name")}</th>
+              <th style={{ width: 90 }}>{t("set.months")}</th>
+              {currencies.map((c) => <th key={c} style={{ width: 150 }}>{t("set.price")} · {c}</th>)}
+              <th>{t("col.status")}</th>
+              <th />
             </tr>
-          ))}
-          <tr>
-            <td><input className="input" placeholder={t("set.newTariff")} value={newT.name} onChange={(e) => setNewT({ ...newT, name: e.target.value })} /></td>
-            <td><input className="input" type="number" min={1} value={newT.months} onChange={(e) => setNewT({ ...newT, months: e.target.value })} /></td>
-            <td><input className="input" type="number" min={0} placeholder={t("set.price")} value={newT.price} onChange={(e) => setNewT({ ...newT, price: e.target.value })} /></td>
-            <td colSpan={2} />
-            <td className="right"><button className="btn sm" disabled={busy} onClick={add}><Icon name="plus" size={14} /> {t("common.add")}</button></td>
-          </tr>
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td><input className="input" value={r.name} onChange={(e) => edit(r.id, { name: e.target.value })} /></td>
+                <td><input className="input" type="number" min={1} value={r.months} onChange={(e) => edit(r.id, { months: Number(e.target.value) })} /></td>
+                {currencies.map((c) => (
+                  <td key={c}>
+                    <input className="input" type="number" min={0} step="any" placeholder="—" value={r.prices?.[c] ?? ""}
+                      onChange={(e) => setPrice(r, c, e.target.value)} />
+                    {r.months > 1 && Number(r.prices?.[c]) > 0 && (
+                      <div className="small muted" style={{ marginTop: 4 }}>{fmtMoney(Number(r.prices[c]) / r.months, c)} / {t("common.monthsShort")}</div>
+                    )}
+                  </td>
+                ))}
+                <td>
+                  <label className="check">
+                    <input type="checkbox" checked={r.is_active} onChange={(e) => edit(r.id, { is_active: e.target.checked })} />
+                    {r.is_active ? <Badge tone="success">{t("team.active")}</Badge> : <Badge>{t("set.off")}</Badge>}
+                  </label>
+                </td>
+                <td className="right"><button className="btn sm primary" disabled={busy} onClick={() => save(r)}>{t("common.save")}</button></td>
+              </tr>
+            ))}
+            <tr>
+              <td><input className="input" placeholder={t("set.newTariff")} value={newT.name} onChange={(e) => setNewT({ ...newT, name: e.target.value })} /></td>
+              <td><input className="input" type="number" min={1} value={newT.months} onChange={(e) => setNewT({ ...newT, months: e.target.value })} /></td>
+              {currencies.map((c) => (
+                <td key={c}>
+                  <input className="input" type="number" min={0} placeholder={c} value={newT.prices[c] ?? ""}
+                    onChange={(e) => setNewT({ ...newT, prices: { ...newT.prices, [c]: e.target.value } })} />
+                </td>
+              ))}
+              <td />
+              <td className="right"><button className="btn sm" disabled={busy} onClick={add}><Icon name="plus" size={14} /> {t("common.add")}</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+type BotStatus = { configured: boolean; path: string; events_received: number; last_event_at: string | null };
+
+function IntegrationsTab() {
+  const { t } = useI18n();
+  const { settings, users, reloadSettings } = useAuth();
+  const status = useApi<BotStatus>("/integrations/bot/status");
+  const [responsible, setResponsible] = useState(String(settings?.bot_responsible_id ?? 0));
+  const { busy, run } = useAction();
+  const url = `${window.location.origin}/api/v1/integrations/bot/webhook`;
+
+  const save = async () => {
+    if (await run(() => api.put("/settings/bot_responsible_id", { value: Number(responsible) }), t("common.saved"))) reloadSettings();
+  };
+
+  return (
+    <div className="stack">
+      <div className="card card-pad">
+        <div className="row" style={{ gap: 14, alignItems: "flex-start" }}>
+          <div className="integration-icon"><Icon name="send" size={22} /></div>
+          <div className="grow">
+            <h2>{t("bot.title")}</h2>
+            <div className="muted" style={{ marginTop: 4 }}>{t("bot.sub")}</div>
+          </div>
+          {status.data && (status.data.configured
+            ? <Badge tone="success">{t("bot.on")}</Badge>
+            : <Badge tone="warning">{t("bot.off")}</Badge>)}
+        </div>
+        {status.data && (
+          <div className="grid grid-3" style={{ marginTop: 18 }}>
+            <div className="mini-stat"><div className="label">{t("bot.received")}</div><div className="value">{status.data.events_received}</div></div>
+            <div className="mini-stat"><div className="label">{t("bot.last")}</div><div className="value sm">{fmtDateTime(status.data.last_event_at)}</div></div>
+            <div className="mini-stat"><div className="label">{t("bot.leadsTo")}</div>
+              <div className="row" style={{ gap: 8, marginTop: 6 }}>
+                <select className="input" value={responsible} onChange={(e) => setResponsible(e.target.value)}>
+                  <option value="0">{t("bot.autoResponsible")}</option>
+                  {users.filter((u) => u.is_active).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                </select>
+                <button className="btn primary sm" disabled={busy} onClick={save}>{t("common.save")}</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="card card-pad">
+        <h3 style={{ marginBottom: 10 }}>{t("bot.setup")}</h3>
+        <ol className="steps">
+          <li>{t("bot.step1")}</li>
+          <li>{t("bot.step2")}
+            <pre className="code">{`CRM_WEBHOOK_URL=${url}\nCRM_WEBHOOK_SECRET=<${t("bot.sameSecret")}>`}</pre>
+          </li>
+          <li>{t("bot.step3")}</li>
+        </ol>
+      </div>
     </div>
   );
 }
@@ -173,6 +268,7 @@ export default function SettingsPage() {
     { key: "tariffs", label: t("set.tab.tariffs"), show: can("tariffs.manage") },
     { key: "general", label: t("set.tab.general"), show: can("settings.manage") },
     { key: "pipelines", label: t("set.tab.pipelines"), show: can("pipelines.manage") },
+    { key: "integrations", label: t("set.tab.integrations"), show: can("settings.manage") },
   ].filter((x) => x.show);
   const [tab, setTab] = useState(tabs[0]?.key ?? "tariffs");
 
@@ -185,6 +281,7 @@ export default function SettingsPage() {
       {tab === "tariffs" && <TariffsTab />}
       {tab === "general" && <GeneralTab />}
       {tab === "pipelines" && <PipelinesTab />}
+      {tab === "integrations" && <IntegrationsTab />}
     </>
   );
 }

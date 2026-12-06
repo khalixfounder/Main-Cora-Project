@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,6 +37,7 @@ class Lead(IdMixin, TimestampMixin, Base):
         Index("ix_leads_title_trgm", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}),
         Index("ix_leads_phone_trgm", "phone", postgresql_using="gin", postgresql_ops={"phone": "gin_trgm_ops"}),
         Index("ix_leads_board", "pipeline_id", "stage_id"),
+        UniqueConstraint("external_source", "external_id", name="uq_leads_external"),
     )
 
     title: Mapped[str] = mapped_column(String(200))
@@ -63,6 +64,9 @@ class Lead(IdMixin, TimestampMixin, Base):
 
     amo_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     origin_tag: Mapped[str | None] = mapped_column(String(32))
+    # Link to an outside system, e.g. ("cora_bot", "<conversation id>").
+    external_source: Mapped[str | None] = mapped_column(String(32))
+    external_id: Mapped[str | None] = mapped_column(String(64))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     extra: Mapped[dict] = mapped_column(JSONB, default=dict)
 

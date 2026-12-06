@@ -85,11 +85,10 @@ export function Layout() {
           );
         })}
         <div className="me">
+          <div className="avatar">{(me?.user.full_name ?? "?").trim().slice(0, 1).toUpperCase()}</div>
           <b>{me?.user.full_name}</b>
-          <span className="muted">{me?.user.is_superadmin ? t("user.superadmin") : me?.user.email ?? me?.user.phone}</span>
-          <div>
-            <button className="btn sm dark" onClick={logout}><Icon name="logout" size={14} /> {t("auth.logout")}</button>
-          </div>
+          <span className="muted small">{me?.user.is_superadmin ? t("user.superadmin") : me?.user.email ?? me?.user.phone}</span>
+          <button className="btn sm dark" onClick={logout}><Icon name="logout" size={14} /> {t("auth.logout")}</button>
         </div>
       </aside>
       <div className="main">
