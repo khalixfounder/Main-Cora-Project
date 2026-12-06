@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, require, scope_filter
 from app.core.errors import BusinessRuleError, Conflict, NotFound, PermissionDenied
@@ -13,6 +15,7 @@ from app.modules.audit.service import record, snapshot
 from app.modules.crm import schemas as s
 from app.modules.crm import service
 from app.modules.crm.models import Lead, LeadEvent, Pipeline, PipelineStage, Task
+from app.modules.customers.models import Customer
 from app.modules.customers.service import create_customer, ensure_user, get_customer_scoped
 from app.modules.notifications.service import notify
 
@@ -478,21 +481,8 @@ async def _get_task_scoped(session, principal, task_id: int, permission: str) ->
     return task
 
 
-@tasks_router.get("", response_model=Page[s.TaskOut])
-async def list_tasks(
-    status: str | None = Query("open", pattern="^(open|done|cancelled|all)$"),
-    responsible_id: int | None = None,
-    lead_id: int | None = None,
-    customer_id: int | None = None,
-    due_before: datetime | None = None,
-    mine: bool = False,
-    page: Pagination = Depends(),
-    principal: Principal = Depends(require("tasks.view")),
-    session: AsyncSession = Depends(get_session),
-):
-    stmt = select(Task).where(scope_filter(principal, "tasks.view", Task.responsible_id))
-    if status and status != "all":
-        stmt = stmt.where(Task.status == status)
+def _task_filters(stmt, principal, *, responsible_id=None, mine=False, lead_id=None, customer_id=None, q=None):
+    stmt = stmt.where(scope_filter(principal, "tasks.view", Task.responsible_id))
     if mine:
         stmt = stmt.where(Task.responsible_id == principal.id)
     elif responsible_id:
@@ -501,10 +491,97 @@ async def list_tasks(
         stmt = stmt.where(Task.lead_id == lead_id)
     if customer_id:
         stmt = stmt.where(Task.customer_id == customer_id)
+    if q and q.strip():
+        p = like(q.strip())
+        stmt = stmt.where(or_(Task.title.ilike(p), Task.description.ilike(p), Task.result.ilike(p)))
+    return stmt
+
+
+def _day_bounds() -> tuple[datetime, datetime]:
+    """Today in the company's time zone, as UTC bounds."""
+    now = datetime.now(ZoneInfo(get_settings().timezone))
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
+
+
+@tasks_router.get("", response_model=Page[s.TaskOut])
+async def list_tasks(
+    status: str | None = Query("open", pattern="^(open|done|cancelled|all|overdue|today)$"),
+    responsible_id: int | None = None,
+    lead_id: int | None = None,
+    customer_id: int | None = None,
+    due_before: datetime | None = None,
+    mine: bool = False,
+    q: str | None = None,
+    page: Pagination = Depends(),
+    principal: Principal = Depends(require("tasks.view")),
+    session: AsyncSession = Depends(get_session),
+):
+    stmt = _task_filters(select(Task), principal, responsible_id=responsible_id, mine=mine,
+                         lead_id=lead_id, customer_id=customer_id, q=q)
+    now = utcnow()
+    if status == "overdue":
+        stmt = stmt.where(Task.status == "open", Task.due_at < now)
+    elif status == "today":
+        start, end = _day_bounds()
+        stmt = stmt.where(Task.status == "open", Task.due_at >= start, Task.due_at < end)
+    elif status and status != "all":
+        stmt = stmt.where(Task.status == status)
     if due_before:
         stmt = stmt.where(Task.due_at < due_before)
-    stmt = stmt.order_by(Task.due_at.asc().nulls_last(), Task.id)
-    return await paginate(session, stmt, page, s.TaskOut)
+    if status == "done":
+        stmt = stmt.order_by(Task.completed_at.desc().nulls_last(), Task.id.desc())
+    elif status == "all":
+        stmt = stmt.order_by((Task.status != "open"), Task.due_at.asc().nulls_last(), Task.id.desc())
+    else:
+        stmt = stmt.order_by(Task.due_at.asc().nulls_last(), Task.id)
+    out = await paginate(session, stmt, page, s.TaskOut)
+    await _name_links(session, out["items"])
+    return out
+
+
+async def _name_links(session: AsyncSession, items: list) -> None:
+    """Put the lead's and the installation's name next to their ids."""
+    lead_ids = {t.lead_id for t in items if t.lead_id}
+    cust_ids = {t.customer_id for t in items if t.customer_id}
+    leads = dict((await session.execute(select(Lead.id, Lead.title).where(Lead.id.in_(lead_ids)))).all()) if lead_ids else {}
+    custs = dict((await session.execute(
+        select(Customer.id, Customer.business_name).where(Customer.id.in_(cust_ids)))).all()) if cust_ids else {}
+    for t in items:
+        t.lead_title = leads.get(t.lead_id)
+        t.customer_name = custs.get(t.customer_id)
+
+
+@tasks_router.get("/summary")
+async def tasks_summary(
+    responsible_id: int | None = None,
+    mine: bool = False,
+    principal: Principal = Depends(require("tasks.view")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Counts for the task board and how each teammate is doing."""
+    now = utcnow()
+    start, end = _day_bounds()
+    week = now - timedelta(days=7)
+    is_open = Task.status == "open"
+    late = and_(is_open, Task.due_at < now)
+    stmt = _task_filters(select(
+        Task.responsible_id,
+        func.count().filter(is_open).label("open"),
+        func.count().filter(late).label("overdue"),
+        func.count().filter(is_open, Task.due_at >= start, Task.due_at < end).label("today"),
+        func.count().filter(Task.status == "done").label("done"),
+        func.count().filter(Task.status == "done", Task.completed_at >= week).label("done_week"),
+        func.count().filter(Task.status == "done", Task.completed_at <= Task.due_at).label("on_time"),
+        func.count().filter(Task.status == "done", Task.due_at.is_not(None)).label("done_due"),
+    ), principal, responsible_id=responsible_id, mine=mine).group_by(Task.responsible_id)
+    rows = (await session.execute(stmt)).all()
+    keys = ("open", "overdue", "today", "done", "done_week", "on_time", "done_due")
+    total = {k: sum(getattr(r, k) for r in rows) for k in keys}
+    people = sorted(({"user_id": r.responsible_id, **{k: getattr(r, k) for k in keys}} for r in rows),
+                    key=lambda p: (-p["done_week"], -p["done"], p["overdue"]))
+    total["on_time_pct"] = round(100 * total["on_time"] / total["done_due"]) if total["done_due"] else None
+    return {**total, "people": people}
 
 
 @tasks_router.post("", response_model=s.TaskOut, status_code=201)
@@ -561,11 +638,12 @@ async def update_task(
 @tasks_router.post("/{task_id}/complete")
 async def complete_task(
     task_id: int,
+    data: s.TaskComplete | None = None,
     principal: Principal = Depends(require("tasks.manage")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     task = await _get_task_scoped(session, principal, task_id, "tasks.manage")
-    follow_up = await service.complete_task(session, principal, task)
+    follow_up = await service.complete_task(session, principal, task, data.result if data else None)
     await session.commit()
     return {
         "task": s.TaskOut.model_validate(task),

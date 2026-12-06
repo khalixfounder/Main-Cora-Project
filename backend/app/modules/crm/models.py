@@ -99,3 +99,4 @@ class Task(IdMixin, TimestampMixin, Base):
     recurrence: Mapped[str] = mapped_column(String(16), default="none")
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    result: Mapped[str | None] = mapped_column(Text)

@@ -150,19 +150,20 @@ def next_due(task: Task):
     return None
 
 
-async def complete_task(session: AsyncSession, principal: Principal, task: Task) -> Task | None:
+async def complete_task(session: AsyncSession, principal: Principal, task: Task, result: str | None = None) -> Task | None:
     if task.status != "open":
         raise BusinessRuleError("Task is not open", code="task_not_open")
     before = snapshot(task)
     task.status = "done"
     task.completed_at = utcnow()
     task.completed_by_id = principal.id
+    task.result = (result or "").strip() or None
     record(session, actor_id=principal.id, action="task.complete", entity=task, before=before, after=snapshot(task))
     if task.lead_id:
         lead = await session.get(Lead, task.lead_id)
         if lead:
             lead.last_touch_at = utcnow()
-            add_event(session, lead, "task_done", principal.id, task_id=task.id, title=task.title)
+            add_event(session, lead, "task_done", principal.id, task_id=task.id, title=task.title, result=task.result)
     follow_up = None
     due = next_due(task)
     if due is not None:

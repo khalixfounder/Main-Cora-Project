@@ -185,6 +185,10 @@ class TaskCreate(BaseModel):
     recurrence: Recurrence = "none"
 
 
+class TaskComplete(BaseModel):
+    result: str | None = Field(default=None, max_length=2000)
+
+
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=300)
     description: str | None = None
@@ -207,4 +211,7 @@ class TaskOut(ORMModel):
     recurrence: str
     completed_at: datetime | None
     completed_by_id: int | None
+    result: str | None = None
     created_at: datetime
+    lead_title: str | None = None
+    customer_name: str | None = None

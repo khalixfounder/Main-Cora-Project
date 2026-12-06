@@ -123,8 +123,8 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
   const { t } = useI18n();
   const { data, error } = useApi<ChatItem>(`/chats/${conv}`);
   const [info, setInfo] = useState(() => window.innerWidth >= 1500);
-  const nProb = data?.problems?.length ?? 0;
-  const openProb = (data?.problems ?? []).some((p) => p.status !== "resolved" && p.status !== "closed");
+  // Only unsolved problems count: the badge disappears once every problem is resolved.
+  const nProb = (data?.problems ?? []).filter((p) => p.status !== "resolved" && p.status !== "closed").length;
   const status = data?.ticket ? t(`ticket.${data.ticket.status}`) : data?.lead?.stage ? stageLabel(data.lead.stage) : null;
   return (
     <div className={`chat-view${info && data ? " with-info" : ""}`}>
@@ -147,7 +147,7 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
           {data && (
             <button className={`icon-x info-toggle${info ? " on" : ""}`} onClick={() => setInfo((v) => !v)} title={nProb ? `${t("chats.problems")}: ${nProb}` : t("chat.info")} aria-label={t("chat.info")}>
               <Icon name="info" size={16} />
-              {nProb > 0 && <span className={`info-badge${openProb ? " hot" : ""}`}>{nProb}</span>}
+              {nProb > 0 && <span className="info-badge hot">{nProb}</span>}
             </button>
           )}
         </div>

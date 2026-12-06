@@ -132,6 +132,31 @@ async def test_recurring_task(client, admin):
     assert {"task_created", "task_done"} <= set(types)
 
 
+async def test_task_board_result_and_summary(client, admin):
+    _, h = admin
+    lead = (await client.post("/leads", json={"title": "Chorsu Savdo"}, headers=h)).json()
+    late = (await client.post("/tasks", json={"title": "Qo'ng'iroq", "due_at": "2020-01-01T09:00:00+05:00",
+                                               "lead_id": lead["id"]}, headers=h)).json()
+    soon = (await client.post("/tasks", json={"title": "Uchrashuv", "due_at": "2099-01-01T09:00:00+05:00"}, headers=h)).json()
+    assert late["lead_title"] is None  # names come with the list
+    items = (await client.get("/tasks", params={"status": "overdue"}, headers=h)).json()["items"]
+    assert [t["id"] for t in items] == [late["id"]] and items[0]["lead_title"] == "Chorsu Savdo"
+
+    r = (await client.post(f"/tasks/{late['id']}/complete", json={"result": "  Kelishildi, ertaga keladi "}, headers=h)).json()
+    assert r["task"]["result"] == "Kelishildi, ertaga keladi" and r["task"]["completed_by_id"]
+    assert (await client.post(f"/tasks/{soon['id']}/complete", headers=h)).json()["task"]["result"] is None
+
+    done = (await client.get("/tasks", params={"status": "done", "q": "kelishildi"}, headers=h)).json()["items"]
+    assert [t["id"] for t in done] == [late["id"]]
+    events = (await client.get(f"/leads/{lead['id']}/events", headers=h)).json()
+    assert any(e["type"] == "task_done" and e["payload"].get("result") == "Kelishildi, ertaga keladi" for e in events)
+
+    summary = (await client.get("/tasks/summary", headers=h)).json()
+    assert summary["done"] == 2 and summary["done_week"] == 2 and summary["open"] == 0
+    assert summary["on_time"] == 1 and summary["on_time_pct"] == 50
+    assert summary["people"][0]["done"] == 2
+
+
 async def test_global_search_respects_scope(client, admin, sales):
     _, h = admin
     seller, sh = sales

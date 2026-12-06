@@ -247,6 +247,11 @@ export type Task = {
   recurrence: "none" | "daily" | "weekly" | "monthly";
   completed_at: string | null;
   created_at: string;
+  created_by_id?: number | null;
+  completed_by_id?: number | null;
+  result?: string | null;
+  lead_title?: string | null;
+  customer_name?: string | null;
 };
 
 export type Notification = {
