@@ -1110,3 +1110,8 @@ button.task-kpi:hover { box-shadow: var(--shadow-hover); transform: translateY(-
   .ch-stats { grid-template-columns: 1fr 1fr; }
   .channel-card { padding: 16px; }
 }
+.ch-public-warn { display: flex; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #fff7e6; border: 1px solid #f7d58b; color: #8a5a00; }
+.ch-public-warn > svg { flex: none; margin-top: 2px; }
+.ch-public-warn b { color: #6b4500; font-size: 14px; }
+.ch-public-warn p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.ch-hint { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: #f1f5fb; color: var(--text-2); font-size: 13px; }

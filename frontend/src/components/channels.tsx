@@ -93,6 +93,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
         </label>
       </div>
 
+      {!ready && <div className="ch-hint"><Icon name="key" size={14} /> {t("ch.needKeys")}</div>}
       <div className="ch-stats">
         <div><small>{t("ch.status")}</small>{ch.enabled ? <Badge tone="success">{t("ch.on")}</Badge> : <Badge tone={ready ? "warning" : "muted"}>{ready ? t("ch.off") : t("ch.notSet")}</Badge>}</div>
         <div><small>{t("bot.received")}</small><b>{ch.events_count}</b></div>
@@ -160,13 +161,27 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
   );
 }
 
+/** Instagram and amoCRM call us from the internet: a Hub opened on localhost or a home network can't be reached. */
+export const isPrivateHost = (h = window.location.hostname) =>
+  h === "localhost" || h.endsWith(".local") || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(h);
+
 export function ChannelCards() {
+  const { t } = useI18n();
   const list = useApi<Channel[]>("/integrations/channels");
   const [over, setOver] = useState<Record<string, Channel>>({});
   if (!list.data) return list.loading ? <Spinner /> : null;
   const order: Channel["provider"][] = ["meta", "amocrm"];
   return (
     <>
+      {isPrivateHost() && (
+        <div className="ch-public-warn">
+          <Icon name="alert" size={18} />
+          <div>
+            <b>{t("ch.local.title")}</b>
+            <p>{t("ch.local.text", { host: window.location.host })}</p>
+          </div>
+        </div>
+      )}
       {order.map((p) => {
         const ch = over[p] ?? list.data!.find((c) => c.provider === p);
         return ch ? <ChannelCard key={p} ch={ch} onChange={(c) => setOver((s) => ({ ...s, [p]: c }))} /> : null;
