@@ -6,7 +6,7 @@ import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, pri
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
-import { Field, Modal, SubBadge, useAction } from "./ui";
+import { Field, Icon, Modal, SubBadge, useAction } from "./ui";
 import { PhoneInput } from "./phone";
 
 /* ---------------------------------------------------------- currency pick */
@@ -323,13 +323,46 @@ export function PaymentModal({ customer, onClose, onSaved }: {
 
 /* --------------------------------------------------------- customer table */
 
+const AVATAR_TONES = [
+  ["#1d6fd1", "#2ec5f0"], ["#6366f1", "#a78bfa"], ["#0ea5e9", "#22d3ee"], ["#10b981", "#34d399"],
+  ["#f59e0b", "#fbbf24"], ["#ec4899", "#f472b6"], ["#14b8a6", "#5eead4"], ["#8b5cf6", "#c084fc"],
+];
+
+function initials(name: string): string {
+  const words = name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  return (words[0][0] + (words[1]?.[0] ?? "")).toUpperCase();
+}
+
+export function Avatar({ name, size = 38 }: { name: string; size?: number }) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const [a, b] = AVATAR_TONES[h % AVATAR_TONES.length];
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.36, background: `linear-gradient(135deg, ${a}, ${b})` }}>
+      {initials(name)}
+    </span>
+  );
+}
+
+const TRIAL_DAYS = 14;
+
+/** How much of the current paid or trial period is left, 0..1, for the little bar under the due date. */
+function periodLeft(c: Customer): number | null {
+  const d = daysUntil(c.next_payment_at);
+  if (d === null) return null;
+  if (d <= 0) return 0;
+  const span = c.subscription_status === "trial" ? TRIAL_DAYS : 30;
+  return Math.min(1, d / span);
+}
+
 export function CustomerTable({ items, showDue = true }: { items: Customer[]; showDue?: boolean }) {
   const navigate = useNavigate();
   const { userName } = useAuth();
   const { t } = useI18n();
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="table inst-table">
         <thead>
           <tr>
             <th>{t("col.business")}</th>
@@ -338,29 +371,55 @@ export function CustomerTable({ items, showDue = true }: { items: Customer[]; sh
             <th>{t("col.status")}</th>
             {showDue && <th>{t("col.dueDate")}</th>}
             <th>{t("col.responsible")}</th>
+            <th aria-hidden />
           </tr>
         </thead>
         <tbody>
           {items.map((c) => {
             const d = daysUntil(c.next_payment_at);
+            const left = periodLeft(c);
+            const late = d !== null && d < 0;
+            const soon = d !== null && d >= 0 && d <= 3;
+            const owner = userName(c.attached_user_id);
             return (
               <tr key={c.id} className="link" onClick={() => navigate(`/installations/${c.id}`)}>
                 <td>
-                  <div className="title">{c.business_name}</div>
-                  <div className="small muted">{c.owner_name ?? ""}{c.product ? ` · ${c.product}` : ""}</div>
+                  <div className="biz">
+                    <Avatar name={c.business_name} />
+                    <div className="biz-text">
+                      <div className="title">{c.business_name}</div>
+                      <div className="biz-meta">
+                        {c.owner_name && <span>{c.owner_name}</span>}
+                        {c.product && <span className="chip">{c.product}</span>}
+                        {c.currency && c.currency !== "TJS" && <span className="chip cur">{c.currency}</span>}
+                      </div>
+                    </div>
+                  </div>
                 </td>
-                <td className="nowrap">{c.phone ?? "—"}</td>
-                <td>{c.region ?? "—"}</td>
+                <td className="nowrap">
+                  {c.phone ? <span className="with-ico"><Icon name="phone" size={14} />{c.phone}</span> : <span className="muted">—</span>}
+                </td>
+                <td>
+                  {c.region ? <span className="with-ico"><Icon name="pin" size={14} />{c.region}</span> : <span className="muted">—</span>}
+                </td>
                 <td><SubBadge status={c.subscription_status} /></td>
                 {showDue && (
-                  <td className="nowrap">
-                    {fmtDate(c.next_payment_at)}
-                    <div className={`small ${d !== null && d < 0 ? "" : "muted"}`} style={d !== null && d < 0 ? { color: "var(--danger)" } : undefined}>
-                      {daysLabel(c.next_payment_at)}
-                    </div>
+                  <td className="nowrap due">
+                    <div className="due-date">{fmtDate(c.next_payment_at)}</div>
+                    <div className={`due-left${late ? " late" : soon ? " soon" : ""}`}>{daysLabel(c.next_payment_at)}</div>
+                    {left !== null && (
+                      <div className={`meter ${late ? "late" : soon ? "soon" : c.subscription_status}`}>
+                        <i style={{ width: `${Math.max(late ? 100 : 4, left * 100)}%` }} />
+                      </div>
+                    )}
                   </td>
                 )}
-                <td>{userName(c.attached_user_id)}</td>
+                <td>
+                  {owner && owner !== "—"
+                    ? <span className="person"><Avatar name={owner} size={24} />{owner}</span>
+                    : <span className="muted">—</span>}
+                </td>
+                <td className="chev"><Icon name="chevron" size={16} /></td>
               </tr>
             );
           })}
