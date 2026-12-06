@@ -88,3 +88,32 @@ async def test_bot_responsible_setting(client, admin):
     r = await send(client, bot_payload(conv=9, idempotency_key="k9"))
     lead = (await client.get(f"/leads/{r.json()['lead_id']}", headers=headers)).json()
     assert lead["responsible_id"] == seller.id
+
+
+async def test_bot_reminders_and_notes_land_on_the_lead(client, admin):
+    _, headers = admin
+    payload = bot_payload(
+        conv=55, idempotency_key="k55",
+        task={"title": "Call CORA lead #55", "due_in_minutes": 15, "priority": "high"},
+        calendar={"demo_text": "ertaga 15:00", "demo_iso": "2030-01-10T15:00:00+05:00"},
+        audit={"pains": ["stock"], "clarify_at_demo": ["Nechta kassa bor?"], "quotes": ["Ombor nazorati kerak"]},
+    )
+    lead_id = (await send(client, payload)).json()["lead_id"]
+    # The bot sends the same notes again with the handoff: nothing is doubled.
+    await send(client, {**payload, "event": "lead.handoff", "idempotency_key": "k55-h"})
+
+    tasks = (await client.get("/tasks", params={"lead_id": lead_id, "status": "all"}, headers=headers)).json()["items"]
+    titles = sorted(t["title"] for t in tasks)
+    assert titles == ["Демо: Rustam Market", "Позвонить: Rustam Market"], titles
+    demo = next(t for t in tasks if t["title"].startswith("Демо"))
+    assert demo["due_at"].startswith("2030-01-10T10:00")
+
+    events = (await client.get(f"/leads/{lead_id}/events", headers=headers)).json()
+    notes = [e["payload"]["text"] for e in events if e["type"] == "note"]
+    assert sorted(notes) == ["Nechta kassa bor?", "Ombor nazorati kerak"]
+
+    # A manager claims the lead in the bot: the call reminder is closed, the demo stays.
+    await send(client, bot_payload(conv=55, event="lead.claimed", idempotency_key="k55-c"))
+    tasks = (await client.get("/tasks", params={"lead_id": lead_id, "status": "all"}, headers=headers)).json()["items"]
+    status = {t["title"].split(":")[0]: t["status"] for t in tasks}
+    assert status == {"Позвонить": "done", "Демо": "open"}, status

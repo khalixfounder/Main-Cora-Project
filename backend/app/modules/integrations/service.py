@@ -8,6 +8,7 @@ here; later events for the same conversation update that lead.
 
 import hashlib
 import hmac
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import utcnow
 from app.modules.audit.service import record, snapshot
 from app.modules.auth.models import User
-from app.modules.crm.models import Lead
+from app.modules.crm.models import Lead, Task
 from app.modules.crm.service import add_event, apply_stage, change_stage, default_pipeline, first_stage
 from app.modules.integrations.models import IntegrationEvent
 from app.modules.notifications.service import notify
@@ -25,6 +26,9 @@ from app.modules.settings.service import get_value
 SOURCE = "cora_bot"
 CREATE_EVENTS = {"lead.reported", "lead.handoff"}
 CHANNEL_SOURCES = {"telegram", "instagram", "messenger"}
+# Once a manager has picked the lead up in the bot, the "call them" reminder is done.
+CALL_DONE_EVENTS = {"lead.claimed", "lead.contacted", "lead.done", "lead.won", "lead.lost", "lead.rejected"}
+CLOSED_EVENTS = {"lead.won", "lead.lost", "lead.rejected"}
 
 
 def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
@@ -82,6 +86,82 @@ def _summary(payload: dict) -> dict:
         "channel": (payload.get("customer") or {}).get("channel"),
         "manager": manager.get("name"),
     }
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        when = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone(timedelta(hours=5)))  # bot times are Dushanbe local
+
+
+async def _bot_task(session: AsyncSession, lead: Lead, key: str, title: str, description: str | None,
+                    due_at: datetime | None) -> Task | None:
+    """One reminder per key per lead, however many times the bot repeats itself."""
+    tasks = dict((lead.extra or {}).get("bot_tasks") or {})
+    if key in tasks:
+        return None
+    task = Task(title=title[:300], description=description, due_at=due_at, responsible_id=lead.responsible_id,
+                created_by_id=None, lead_id=lead.id)
+    session.add(task)
+    await session.flush()
+    tasks[key] = task.id
+    lead.extra = {**(lead.extra or {}), "bot_tasks": tasks}
+    add_event(session, lead, "task_created", None, task_id=task.id, title=task.title,
+              due_at=due_at.isoformat() if due_at else None, via=SOURCE)
+    record(session, actor_id=None, action="task.create", entity=task, after=snapshot(task), meta={"source": SOURCE})
+    await notify(session, user_id=lead.responsible_id, type="task.assigned", title=f"Новая задача: {task.title}",
+                 params={"name": task.title}, entity_type="task", entity_id=task.id)
+    return task
+
+
+async def _close_bot_task(session: AsyncSession, lead: Lead, key: str) -> None:
+    task_id = ((lead.extra or {}).get("bot_tasks") or {}).get(key)
+    task = await session.get(Task, task_id) if task_id else None
+    if task is not None and task.status == "open":
+        task.status, task.completed_at = "done", utcnow()
+        add_event(session, lead, "task_done", None, task_id=task.id, title=task.title, via=SOURCE)
+
+
+async def _reminders(session: AsyncSession, lead: Lead, event: str, payload: dict) -> None:
+    order = payload.get("order") or {}
+    customer = payload.get("customer") or {}
+    tier = order.get("tier") or "?"
+    task = payload.get("task") or {}
+    if task and event not in CALL_DONE_EVENTS:
+        minutes = task.get("due_in_minutes")
+        due = utcnow() + timedelta(minutes=int(minutes)) if isinstance(minutes, (int, float)) else None
+        lines = [f"Cora AI · {tier}", customer.get("phone"), (payload.get("calendar") or {}).get("demo_text")]
+        await _bot_task(session, lead, "call", f"Позвонить: {lead.title}",
+                        "\n".join(str(x) for x in lines if x), due)
+    cal = payload.get("calendar") or {}
+    demo_at = _parse_time(cal.get("demo_iso"))
+    if demo_at is not None and event not in CLOSED_EVENTS:
+        await _bot_task(session, lead, f"demo:{demo_at.isoformat()}", f"Демо: {lead.title}",
+                        _clip(cal.get("demo_text"), 300), demo_at)
+    if event in CALL_DONE_EVENTS:
+        await _close_bot_task(session, lead, "call")
+
+
+def _notes(session: AsyncSession, lead: Lead, payload: dict) -> None:
+    """What the bot wants the manager to know: questions to clarify at the demo and the customer's own words."""
+    audit = payload.get("audit") or {}
+    items = [("note", t) for t in audit.get("clarify_at_demo") or []] + [("message", t) for t in audit.get("quotes") or []]
+    seen = list((lead.extra or {}).get("bot_notes") or [])
+    for kind, text in items:
+        text = _clip(text, 2000)
+        if not text:
+            continue
+        digest = hashlib.sha1(f"{kind}:{text}".encode()).hexdigest()[:16]
+        if digest in seen:
+            continue
+        seen.append(digest)
+        add_event(session, lead, "note", None, text=text, kind=kind, via=SOURCE)
+    if seen:
+        lead.extra = {**(lead.extra or {}), "bot_notes": seen[-200:]}
 
 
 async def _find_lead(session: AsyncSession, conversation_id: str, phone: str | None) -> Lead | None:
@@ -170,6 +250,9 @@ async def handle_bot_event(session: AsyncSession, event: str, payload: dict) -> 
 
     add_event(session, lead, "bot", None, event=event, tier=summary.get("tier"), score=summary.get("score"),
               manager=summary.get("manager"), demo=summary.get("demo"))
+
+    _notes(session, lead, payload)
+    await _reminders(session, lead, event, payload)
 
     if event == "lead.handoff" and not created:
         await notify(
