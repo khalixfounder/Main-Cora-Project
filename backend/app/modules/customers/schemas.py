@@ -138,6 +138,11 @@ class DebtorOut(BaseModel):
     days_overdue: int
     expected_amount: Decimal | None
     currency: str | None
+    tariff_name: str | None = None
+    # Last confirmed payment: {"amount", "currency", "paid_at"}.
+    last_payment: dict | None = None
+    # Payments waiting for confirmation: {"count", "amount", "currency"}.
+    pending: dict | None = None
 
 
 class SubscriptionOut(ORMModel):

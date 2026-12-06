@@ -142,17 +142,28 @@ async def list_customers(
     return await paginate(session, stmt, page, s.CustomerOut)
 
 
-async def _debtors(session, principal, region, attached_user_id, product, min_days):
+BUCKETS = (("1-7", 0, 7), ("8-30", 8, 30), ("31-60", 31, 60), ("60+", 61, None))
+SOON_DAYS = 7
+
+
+async def _debtors(session, principal, region, attached_user_id, product, min_days, max_days=None, q=None, view="overdue"):
+    """Overdue customers (or, with view="soon", those whose payment falls due within a week)."""
     now = utcnow()
+    where = [
+        scope_filter(principal, "customers.view", Customer.attached_user_id, Customer.region),
+        Customer.archived_at.is_(None),
+    ]
+    if view == "soon":
+        where += [Customer.subscription_status.in_(("active", "trial")),
+                  Customer.next_payment_at.is_not(None),
+                  Customer.next_payment_at <= now + timedelta(days=SOON_DAYS)]
+    else:
+        where.append(Customer.subscription_status == "overdue")
     stmt = (
         select(Customer, Tariff)
         .outerjoin(Tariff, Tariff.id == Customer.tariff_id)
-        .where(
-            scope_filter(principal, "customers.view", Customer.attached_user_id, Customer.region),
-            Customer.archived_at.is_(None),
-            Customer.subscription_status == "overdue",
-        )
-        .order_by(Customer.next_payment_at.asc())
+        .where(*where)
+        .order_by(Customer.next_payment_at.asc(), Customer.id)
     )
     if region:
         stmt = stmt.where(Customer.region == region)
@@ -160,11 +171,44 @@ async def _debtors(session, principal, region, attached_user_id, product, min_da
         stmt = stmt.where(Customer.attached_user_id == attached_user_id)
     if product:
         stmt = stmt.where(Customer.product == product)
-    result = []
+    if q and q.strip():
+        p = like(q.strip())
+        stmt = stmt.where(or_(Customer.business_name.ilike(p), Customer.owner_name.ilike(p), Customer.phone.ilike(p)))
+    rows = []
     for customer, tariff in (await session.execute(stmt)).all():
-        days = (now - customer.next_payment_at).days if customer.next_payment_at else 0
-        if min_days and days < min_days:
-            continue
+        if view == "soon":
+            days = (now - customer.next_payment_at).days  # negative: days left
+        else:
+            days = max(0, (now - customer.next_payment_at).days) if customer.next_payment_at else 0
+            if min_days and days < min_days:
+                continue
+            if max_days is not None and days > max_days:
+                continue
+        rows.append((customer, tariff, days))
+    ids = [c.id for c, _, _ in rows]
+    last: dict[int, dict] = {}
+    pending: dict[int, dict] = {}
+    if ids:
+        lp = (
+            select(Payment.customer_id, Payment.amount, Payment.currency, Payment.paid_at)
+            .distinct(Payment.customer_id)
+            .where(Payment.customer_id.in_(ids), Payment.status == "confirmed")
+            .order_by(Payment.customer_id, Payment.paid_at.desc().nulls_last(), Payment.id.desc())
+        )
+        for cid, amount, currency, paid_at in (await session.execute(lp)).all():
+            last[cid] = {"amount": amount, "currency": currency, "paid_at": paid_at}
+        pp = (
+            select(Payment.customer_id, Payment.currency, func.count(), func.sum(Payment.amount))
+            .where(Payment.customer_id.in_(ids), Payment.status == "pending")
+            .group_by(Payment.customer_id, Payment.currency)
+        )
+        for cid, currency, n, total in (await session.execute(pp)).all():
+            if cid in pending:  # a second currency: count it, the amount stays in the first one
+                pending[cid]["count"] += n
+            else:
+                pending[cid] = {"count": n, "amount": total, "currency": currency}
+    result = []
+    for customer, tariff, days in rows:
         amount, currency = service.expected_payment(customer, tariff)
         result.append(
             s.DebtorOut(
@@ -172,9 +216,19 @@ async def _debtors(session, principal, region, attached_user_id, product, min_da
                 days_overdue=days,
                 expected_amount=amount,
                 currency=currency,
+                tariff_name=tariff.name if tariff else None,
+                last_payment=last.get(customer.id),
+                pending=pending.get(customer.id),
             )
         )
     return result
+
+
+def _bucket_range(bucket: str | None) -> tuple[int, int | None]:
+    for key, lo, hi in BUCKETS:
+        if key == bucket:
+            return lo, hi
+    return 0, None
 
 
 @customers_router.get("/debtors", response_model=list[s.DebtorOut])
@@ -183,10 +237,72 @@ async def list_debtors(
     attached_user_id: int | None = None,
     product: str | None = None,
     min_days: int = Query(0, ge=0),
+    bucket: str | None = Query(None, pattern="^(1-7|8-30|31-60|60\\+)$"),
+    q: str | None = Query(None, max_length=200),
+    view: str = Query("overdue", pattern="^(overdue|soon)$"),
     principal: Principal = Depends(require("customers.view")),
     session: AsyncSession = Depends(get_session),
 ):
-    return await _debtors(session, principal, region, attached_user_id, product, min_days)
+    lo, hi = _bucket_range(bucket)
+    return await _debtors(session, principal, region, attached_user_id, product, max(min_days, lo), hi, q, view)
+
+
+def _add(sums: dict, amount, currency) -> None:
+    if amount is not None and currency:
+        sums[currency] = sums.get(currency, 0) + amount
+
+
+@customers_router.get("/debtors/summary")
+async def debtors_summary(
+    region: str | None = None,
+    attached_user_id: int | None = None,
+    product: str | None = None,
+    q: str | None = Query(None, max_length=200),
+    principal: Principal = Depends(require("customers.view")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Totals for the debtors page: by age of the debt, by owner, what is waiting and what falls due soon."""
+    overdue = await _debtors(session, principal, region, attached_user_id, product, 0, None, q)
+    soon = await _debtors(session, principal, region, attached_user_id, product, 0, None, q, view="soon")
+    sums: dict = {}
+    buckets = {k: {"key": k, "count": 0, "sums": {}} for k, _, _ in BUCKETS}
+    owners: dict = {}
+    pend = {"count": 0, "customers": 0, "sums": {}}
+    no_price = 0
+    for d in overdue:
+        _add(sums, d.expected_amount, d.currency)
+        if d.expected_amount is None:
+            no_price += 1
+        for k, lo, hi in BUCKETS:
+            if d.days_overdue >= lo and (hi is None or d.days_overdue <= hi):
+                buckets[k]["count"] += 1
+                _add(buckets[k]["sums"], d.expected_amount, d.currency)
+                break
+        o = owners.setdefault(d.customer.attached_user_id, {"user_id": d.customer.attached_user_id, "count": 0, "sums": {}})
+        o["count"] += 1
+        _add(o["sums"], d.expected_amount, d.currency)
+        if d.pending:
+            pend["count"] += d.pending["count"]
+            pend["customers"] += 1
+            _add(pend["sums"], d.pending["amount"], d.pending["currency"])
+    soon_sums: dict = {}
+    for d in soon:
+        _add(soon_sums, d.expected_amount, d.currency)
+    days = [d.days_overdue for d in overdue]
+    return {
+        "count": len(overdue),
+        "sums": {k: str(v) for k, v in sums.items()},
+        "avg_days": round(sum(days) / len(days)) if days else 0,
+        "max_days": max(days) if days else 0,
+        "no_price": no_price,
+        "buckets": [{**b, "sums": {k: str(v) for k, v in b["sums"].items()}} for b in buckets.values()],
+        "owners": sorted(
+            ({**o, "sums": {k: str(v) for k, v in o["sums"].items()}} for o in owners.values()),
+            key=lambda o: -o["count"],
+        ),
+        "pending": {**pend, "sums": {k: str(v) for k, v in pend["sums"].items()}},
+        "soon": {"count": len(soon), "sums": {k: str(v) for k, v in soon_sums.items()}},
+    }
 
 
 DEBTOR_HEADERS = {
@@ -203,13 +319,16 @@ async def export_debtors(
     attached_user_id: int | None = None,
     product: str | None = None,
     min_days: int = Query(0, ge=0),
+    bucket: str | None = Query(None, pattern="^(1-7|8-30|31-60|60\\+)$"),
+    q: str | None = Query(None, max_length=200),
     lang: str = "ru",
     principal: Principal = Depends(require("export.data")),
     session: AsyncSession = Depends(get_session),
 ):
     if not principal.has("customers.view"):
         raise PermissionDenied(details={"permission": "customers.view"})
-    rows = await _debtors(session, principal, region, attached_user_id, product, min_days)
+    lo, hi = _bucket_range(bucket)
+    rows = await _debtors(session, principal, region, attached_user_id, product, max(min_days, lo), hi, q)
     buf = io.StringIO()
     buf.write("﻿")  # Excel opens UTF-8 correctly with a BOM
     w = csv.writer(buf)

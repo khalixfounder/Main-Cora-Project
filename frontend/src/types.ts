@@ -109,9 +109,13 @@ export type Payment = {
 
 export type Debtor = {
   customer: Customer;
+  /** Days past the due date; in the "soon" view negative = days left. */
   days_overdue: number;
   expected_amount: string | null;
   currency: string | null;
+  tariff_name: string | null;
+  last_payment: { amount: string; currency: string; paid_at: string | null } | null;
+  pending: { count: number; amount: string; currency: string } | null;
 };
 
 export type Stage = { id: number; pipeline_id: number; name: string; position: number; kind: "open" | "won" | "lost"; color: string | null };

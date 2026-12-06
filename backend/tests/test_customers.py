@@ -122,6 +122,22 @@ async def test_overdue_job_marks_debtors_and_notifies_once(client, admin, sales)
     assert [d["customer"]["id"] for d in debtors] == [c["id"]]
     assert debtors[0]["days_overdue"] == 5
     assert debtors[0]["expected_amount"] == "250000.00"
+    assert debtors[0]["tariff_name"] == tariff["name"]
+    assert debtors[0]["last_payment"] is None and debtors[0]["pending"] is None
+
+    # Age groups, search, payments waiting for confirmation and what falls due soon.
+    assert len((await client.get("/customers/debtors", params={"bucket": "1-7"}, headers=h)).json()) == 1
+    assert (await client.get("/customers/debtors", params={"bucket": "8-30"}, headers=h)).json() == []
+    assert (await client.get("/customers/debtors", params={"q": "zzz"}, headers=h)).json() == []
+    assert [d["customer"]["id"] for d in (await client.get("/customers/debtors", params={"view": "soon"}, headers=h)).json()] == [soon["id"]]
+    await client.post(f"/customers/{c['id']}/payments", json={"amount": "100000"}, headers=h)
+    summary = (await client.get("/customers/debtors/summary", headers=h)).json()
+    assert summary["count"] == 1 and summary["sums"] == {"TJS": "250000.00"}
+    assert [b["count"] for b in summary["buckets"]] == [1, 0, 0, 0]
+    assert summary["owners"][0]["user_id"] == seller.id
+    assert summary["pending"]["count"] == 1 and summary["pending"]["sums"] == {"TJS": "100000.00"}
+    assert summary["soon"]["count"] == 1
+    assert (await client.get("/customers/debtors", headers=h)).json()[0]["pending"]["count"] == 1
 
     csv_resp = await client.get("/customers/debtors/export.csv", headers=h)
     assert csv_resp.status_code == 200
