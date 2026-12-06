@@ -272,3 +272,18 @@ h2 { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
 .filters.toolbar { flex-wrap: wrap; }
 .filters.toolbar select.input { min-width: 0; width: 168px; flex: 0 1 168px; text-overflow: ellipsis; }
 .filters.toolbar .search-box { min-width: 220px; max-width: none; flex: 1 1 240px; }
+
+/* tables never spill out of their card */
+.card { min-width: 0; }
+.card > .table-wrap:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+.team-table .biz { display: flex; align-items: center; gap: 12px; }
+.team-table .biz .pill { margin-top: 3px; display: inline-block; }
+.team-table td.right .btn + .btn { margin-left: 6px; }
+.team-table .biz { min-width: 170px; }
+.team-table .biz .title, .team-table .pill { white-space: nowrap; }
+.team-table td:nth-child(2) { white-space: nowrap; }
+.team-table .small-date { min-width: 96px; }
+.team-table td.right { white-space: normal; text-align: right; min-width: 120px; }
+.team-table td.right .btn { margin: 3px 0 3px 6px; }
+@media (max-width: 1200px) { .team-table th, .team-table td { padding-left: 12px; padding-right: 12px; } }
+@media (max-width: 1200px) { .hide-md { display: none; } }

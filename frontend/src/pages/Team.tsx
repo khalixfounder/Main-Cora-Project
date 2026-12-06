@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Avatar } from "../components/installations";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
@@ -100,16 +101,17 @@ export default function TeamPage() {
       </div>
       <div className="card">
         {!users.data ? <Spinner /> : users.data.items.length === 0 ? <Empty>{t("team.empty")}</Empty> : (
-          <table className="table">
-            <thead><tr><th>{t("team.user")}</th><th>{t("team.contact")}</th><th>{t("f.region")}</th><th>{t("col.status")}</th><th>{t("team.lastLogin")}</th><th /></tr></thead>
+          <div className="table-wrap">
+          <table className="table team-table">
+            <thead><tr><th>{t("team.user")}</th><th>{t("team.contact")}</th><th className="hide-md">{t("f.region")}</th><th>{t("col.status")}</th><th className="hide-md">{t("team.lastLogin")}</th><th /></tr></thead>
             <tbody>
               {users.data.items.map((u) => (
                 <tr key={u.id}>
-                  <td><div className="title">{u.full_name}</div>{u.is_superadmin && <span className="pill">{t("user.superadmin")}</span>}</td>
+                  <td><div className="biz"><Avatar name={u.full_name} size={36} /><div><div className="title">{u.full_name}</div>{u.is_superadmin && <span className="pill">{t("user.superadmin")}</span>}</div></div></td>
                   <td>{u.email}<div className="small muted">{u.phone}</div></td>
-                  <td>{u.region ?? "—"}</td>
+                  <td className="hide-md">{u.region ?? "—"}</td>
                   <td>{u.is_active ? <Badge tone="success">{t("team.active")}</Badge> : <Badge>{t("team.disabled")}</Badge>}</td>
-                  <td className="nowrap">{fmtDateTime(u.last_login_at)}</td>
+                  <td className="small-date hide-md">{fmtDateTime(u.last_login_at)}</td>
                   <td className="right nowrap">
                     {can("users.manage") && (!u.is_superadmin || me?.user.is_superadmin) && (
                       <>
@@ -127,6 +129,7 @@ export default function TeamPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
       {editing && (

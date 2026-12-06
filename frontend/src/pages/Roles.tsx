@@ -78,6 +78,7 @@ export default function RolesPage() {
               <button className="btn danger sm" onClick={remove} disabled={busy}>{t("common.delete")}</button>
               <button className="btn primary" onClick={save} disabled={busy}>{t("common.save")}</button>
             </div>
+            <div className="table-wrap">
             <table className="table">
               <thead><tr><th>{t("roles.permission")}</th><th style={{ width: 200 }}>{t("roles.scope")}</th></tr></thead>
               <tbody>
@@ -99,6 +100,7 @@ export default function RolesPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>

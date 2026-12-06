@@ -218,6 +218,7 @@ function PipelinesTab() {
       {pipelines.data.map((p) => (
         <div className="card" key={p.id}>
           <div className="card-head"><h2 className="grow">{p.name}</h2>{p.is_default && <span className="pill">{t("set.default")}</span>}</div>
+          <div className="table-wrap">
           <table className="table">
             <tbody>
               {p.stages.map((s) => (
@@ -255,6 +256,7 @@ function PipelinesTab() {
               </tr>
             </tbody>
           </table>
+          </div>
         </div>
       ))}
     </div>

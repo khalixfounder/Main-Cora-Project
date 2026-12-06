@@ -107,6 +107,7 @@ export default function ReportsPage() {
           </div>
           <div className="card card-pad">
             <h3 style={{ marginBottom: 12 }}>{t("rep.byUser")}</h3>
+            <div className="table-wrap">
             <table className="table">
               <tbody>
                 {leads.data.by_responsible.map((r) => (
@@ -114,6 +115,7 @@ export default function ReportsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
