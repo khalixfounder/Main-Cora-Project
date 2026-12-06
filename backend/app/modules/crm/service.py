@@ -91,6 +91,10 @@ async def change_stage(session: AsyncSession, lead: Lead, stage: PipelineStage, 
     lead.last_touch_at = utcnow()
     add_event(session, lead, "stage_changed", actor_id, from_stage_id=old_stage, to_stage_id=stage.id,
               from_status=old_status, to_status=lead.status)
+    if lead.external_source == "cora_bot":
+        from app.modules.integrations.outbound import lead_stage_changed  # the customer hears about it through the bot
+
+        await lead_stage_changed(session, lead, stage, actor_id)
 
 
 async def change_responsible(session: AsyncSession, lead: Lead, user_id: int, actor_id: int | None) -> None:

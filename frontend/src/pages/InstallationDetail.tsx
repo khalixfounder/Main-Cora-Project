@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { InstallationForm, PaymentModal } from "../components/installations";
 import { TaskList } from "../components/tasks";
 import { Empty, ErrorBox, Modal, PaymentBadge, Spinner, SubBadge, useAction } from "../components/ui";
-import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural } from "../format";
+import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, tariffLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { AuditRow, Customer, Page, Payment, Subscription, Tariff } from "../types";
@@ -62,7 +62,7 @@ export default function InstallationDetailPage() {
   const c = customer.data;
   if (!c) return null;
 
-  const tariffName = (tid: number | null) => tariffs.data?.find((x) => x.id === tid)?.name ?? "—";
+  const tariffName = (tid: number | null) => { const x = tariffs.data?.find((y) => y.id === tid); return x ? tariffLabel(x.name, x.months) : "—"; };
   const reloadAll = () => {
     customer.reload();
     subs.reload();

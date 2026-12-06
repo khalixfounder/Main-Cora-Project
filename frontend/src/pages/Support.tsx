@@ -19,6 +19,16 @@ export function TicketBadge({ status }: { status: TicketStatus }) {
   return <span className={`badge ${TONE[status] ?? "muted"}`}>{t(`ticket.${status}`)}</span>;
 }
 
+/** 1–5 stars the customer gave in the bot, with their comment. */
+export function Stars({ n, reason }: { n: number; reason?: string | null }) {
+  return (
+    <div className="stars-cell">
+      <span className="stars" aria-label={`${n}/5`}>{"★".repeat(n)}<span className="off">{"★".repeat(Math.max(0, 5 - n))}</span></span>
+      {reason && <div className="small muted">«{reason}»</div>}
+    </div>
+  );
+}
+
 export default function SupportPage() {
   const { t } = useI18n();
   const { users, userName } = useAuth();
@@ -143,7 +153,7 @@ export default function SupportPage() {
 export function SupportDetailPage() {
   const { id } = useParams();
   const { t } = useI18n();
-  const { can, users, userName, me } = useAuth();
+  const { can, users, userName, me, settings } = useAuth();
   const ticket = useApi<SupportTicket>(`/support/${id}`);
   const { busy, run } = useAction();
 
@@ -158,6 +168,8 @@ export function SupportDetailPage() {
   };
   const manage = can("support.manage");
   const active = tk.status === "open" || tk.status === "in_progress";
+  const rating = tk.extra?.bot?.rating ?? null;
+  const viaBot = settings?.bot_notify_customer !== false;
 
   return (
     <>
@@ -170,6 +182,7 @@ export function SupportDetailPage() {
             <span className="muted small">#{tk.conversation_id} · {tk.channel ? sourceLabel(tk.channel) : "Cora AI"}</span>
           </div>
         </div>
+        {manage && active && viaBot && <span className="muted small notify-hint"><Icon name="send" size={13} /> {t("chat.notifyHint")}</span>}
         {manage && tk.status === "open" && (
           <button className="btn primary" disabled={busy}
             onClick={() => patch({ status: "in_progress", responsible_id: me?.user.id }, t("ticket.taken"))}>
@@ -202,7 +215,7 @@ export function SupportDetailPage() {
             </div>
             <p className="problem-text">{tk.problem ?? "—"}</p>
           </div>
-          <ChatCard path={`/support/${tk.id}/messages`} />
+          <ChatCard path={`/support/${tk.id}/messages`} sendPath={manage ? `/support/${tk.id}/send` : undefined} />
         </div>
         <div className="stack">
           <div className="card card-pad">
@@ -225,6 +238,10 @@ export function SupportDetailPage() {
               <dt>{t("bot.manager")}</dt><dd>{tk.manager_name ?? "—"}</dd>
               <dt>{t("common.createdAt")}</dt><dd>{fmtDateTime(tk.created_at)}</dd>
               {tk.resolved_at && <><dt>{t("ticket.resolvedAt")}</dt><dd>{fmtDateTime(tk.resolved_at)}</dd></>}
+              {(rating || tk.status === "resolved") && <>
+                <dt>{t("ticket.rating")}</dt>
+                <dd>{rating ? <Stars n={rating} reason={tk.extra?.bot?.rating_reason} /> : <span className="muted">{t("ticket.ratingWait")}</span>}</dd>
+              </>}
             </dl>
             {tk.conversation_url && (
               <a className="btn sm" style={{ marginTop: 12 }} href={tk.conversation_url} target="_blank" rel="noreferrer">

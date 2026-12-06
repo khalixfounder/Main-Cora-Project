@@ -100,6 +100,9 @@ def _summary(payload: dict) -> dict:
         "instagram": (payload.get("customer") or {}).get("instagram_url"),
         "lead_status": payload.get("lead_status"),
         "kind": payload.get("kind") or "lead",
+        "rating": (payload.get("service") or {}).get("rating"),
+        "rating_reason": (payload.get("service") or {}).get("reason"),
+        "rated_staff": (payload.get("service") or {}).get("staff_name"),
         "demo": cal.get("demo_text"),
         "demo_iso": cal.get("demo_iso"),
         "language": (payload.get("customer") or {}).get("language"),
@@ -210,12 +213,12 @@ async def _reminders(session: AsyncSession, lead: Lead, event: str, payload: dic
         minutes = task.get("due_in_minutes")
         due = utcnow() + timedelta(minutes=int(minutes)) if isinstance(minutes, (int, float)) else None
         lines = [f"Cora AI · {tier}", customer.get("phone"), (payload.get("calendar") or {}).get("demo_text")]
-        await _bot_task(session, lead, "call", f"Позвонить: {lead.title}",
+        await _bot_task(session, lead, "call", f"Qo'ng'iroq qilish: {lead.title}",
                         "\n".join(str(x) for x in lines if x), due)
     cal = payload.get("calendar") or {}
     demo_at = _parse_time(cal.get("demo_iso"))
     if demo_at is not None and event not in CLOSED_EVENTS:
-        await _bot_task(session, lead, f"demo:{demo_at.isoformat()}", f"Демо: {lead.title}",
+        await _bot_task(session, lead, f"demo:{demo_at.isoformat()}", f"Demo: {lead.title}",
                         _clip(cal.get("demo_text"), 300), demo_at)
     if event in CALL_DONE_EVENTS:
         await _close_bot_task(session, lead, "call")
@@ -459,6 +462,23 @@ async def handle_notice(session: AsyncSession, payload: dict) -> None:
     )
 
 
+async def _rated(session: AsyncSession, responsible_id: int | None, title: str, payload: dict,
+                 entity_type: str, entity_id: int) -> None:
+    """The customer rated the help they got (1-5 stars, maybe with a reason)."""
+    svc = payload.get("service") or {}
+    rating = svc.get("rating")
+    if not rating:
+        return
+    stars = "⭐" * int(rating)
+    reason = _clip(svc.get("reason"), 500)
+    await notify_many(
+        session, await _recipients(session, responsible_id), type="support.rated",
+        title=f"{title}: {stars}", body=reason,
+        params={"name": title, "stars": stars, "reason": reason or ""},
+        entity_type=entity_type, entity_id=entity_id,
+    )
+
+
 async def receive(session: AsyncSession, event: str, payload: dict) -> dict:
     key = _clip(payload.get("idempotency_key"), 200) or f"{SOURCE}:{event}:{payload.get('conversation_id')}"
     seen = await session.scalar(select(IntegrationEvent).where(IntegrationEvent.idempotency_key == key))
@@ -473,10 +493,14 @@ async def receive(session: AsyncSession, event: str, payload: dict) -> dict:
     elif payload.get("kind") == "support":
         ticket, created = await handle_ticket(session, event, payload)
         result.update(ticket_id=ticket.id if ticket else None, created=created)
+        if event == "lead.rated" and ticket is not None:
+            await _rated(session, ticket.responsible_id, ticket.title, payload, "support", ticket.id)
     else:
         lead, created = await handle_bot_event(session, event, payload)
         if lead is not None:
             await _store_messages(session, lead.external_id, payload.get("transcript") or [])
+            if event == "lead.rated":
+                await _rated(session, lead.responsible_id, lead.title, payload, "lead", lead.id)
         result.update(lead_id=lead.id if lead else None, created=created)
     session.add(IntegrationEvent(source=SOURCE, idempotency_key=key, event=event, payload=payload,
                                  lead_id=lead.id if lead else None))

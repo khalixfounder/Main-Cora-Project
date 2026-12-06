@@ -15,6 +15,8 @@ from app.core.schemas import Page, Pagination
 from app.modules.audit.service import record, snapshot
 from app.modules.customers.models import Customer
 from app.modules.customers.service import ensure_user
+from app.modules.auth.models import User
+from app.modules.integrations import outbound
 from app.modules.integrations.models import BotMessage
 from app.modules.notifications.service import notify
 from app.modules.support import schemas as s
@@ -117,8 +119,10 @@ async def update_ticket(
     ticket = await _get(session, principal, ticket_id, "support.manage", lock=True)
     before = snapshot(ticket)
     if data.status and data.status != ticket.status:
+        old = ticket.status
         ticket.status = data.status
         ticket.resolved_at = utcnow() if data.status in ("resolved", "closed") else None
+        await outbound.ticket_changed(session, ticket, old, await session.get(User, principal.id))
     if data.responsible_id and data.responsible_id != ticket.responsible_id:
         await ensure_user(session, data.responsible_id)
         ticket.responsible_id = data.responsible_id
@@ -128,3 +132,19 @@ async def update_ticket(
     record(session, actor_id=principal.id, action="support.update", entity=ticket, before=before, after=snapshot(ticket))
     await session.commit()
     return await _out(session, ticket)
+
+
+@router.post("/{ticket_id}/send", status_code=202)
+async def send_to_customer(
+    ticket_id: int,
+    data: s.SendIn,
+    principal: Principal = Depends(require("support.manage")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Write to the customer: the bot delivers it in a few seconds."""
+    ticket = await _get(session, principal, ticket_id, "support.manage")
+    cmd = outbound.send_text(session, ticket.conversation_id, data.text, await session.get(User, principal.id))
+    await session.flush()
+    record(session, actor_id=principal.id, action="support.message", entity=ticket, meta={"command_id": cmd.id})
+    await session.commit()
+    return {"ok": True, "command_id": cmd.id}

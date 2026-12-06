@@ -168,6 +168,9 @@ export type BotInfo = {
   decision_maker?: string | null;
   maturity?: number | null;
   psycho?: string | null;
+  rating?: number | null;
+  rating_reason?: string | null;
+  rated_staff?: string | null;
   base_gain?: string | null;
   sector?: string | null;
   city?: string | null;
@@ -250,6 +253,7 @@ export type Settings = {
   default_currency: string;
   currencies: string[];
   bot_responsible_id: number;
+  bot_notify_customer?: boolean;
   partners_enabled: boolean;
   amo_sync_mode: string;
   regions: string[];

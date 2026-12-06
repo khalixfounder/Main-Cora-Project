@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Field, Icon, Spinner, useAction } from "../components/ui";
-import { CURRENCIES, fmtDateTime, fmtMoney, plural } from "../format";
+import { CURRENCIES, fmtDateTime, fmtMoney, pipelineLabel, plural } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Pipeline, Tariff } from "../types";
@@ -116,6 +116,9 @@ function IntegrationsTab() {
   const save = async () => {
     if (await run(() => api.put("/settings/bot_responsible_id", { value: Number(responsible) }), t("common.saved"))) reloadSettings();
   };
+  const toggleNotify = async (value: boolean) => {
+    if (await run(() => api.put("/settings/bot_notify_customer", { value }), t("common.saved"))) reloadSettings();
+  };
 
   return (
     <div className="stack">
@@ -145,6 +148,14 @@ function IntegrationsTab() {
             </div>
           </div>
         )}
+        <label className="toggle-row" style={{ marginTop: 18 }}>
+          <input type="checkbox" checked={settings?.bot_notify_customer !== false} disabled={busy}
+            onChange={(e) => toggleNotify(e.target.checked)} />
+          <span>
+            <b>{t("bot.notifyCustomer")}</b>
+            <span className="muted small" style={{ display: "block", marginTop: 2 }}>{t("bot.notifyCustomer.hint")}</span>
+          </span>
+        </label>
       </div>
       <div className="card card-pad">
         <h3 style={{ marginBottom: 10 }}>{t("bot.setup")}</h3>
@@ -217,7 +228,7 @@ function PipelinesTab() {
     <div className="stack">
       {pipelines.data.map((p) => (
         <div className="card" key={p.id}>
-          <div className="card-head"><h2 className="grow">{p.name}</h2>{p.is_default && <span className="pill">{t("set.default")}</span>}</div>
+          <div className="card-head"><h2 className="grow">{pipelineLabel(p.name)}</h2>{p.is_default && <span className="pill">{t("set.default")}</span>}</div>
           <div className="table-wrap">
           <table className="table">
             <tbody>

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
-import { daysLabel, sourceLabel } from "../format";
+import { daysLabel, pipelineLabel, sourceLabel, stageLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Board, Lead, Pipeline } from "../types";
@@ -157,7 +157,7 @@ export default function LeadsPage() {
         </div>
         {pipelines.data && pipelines.data.length > 1 && (
           <select className="input" style={{ width: "auto" }} value={pipelineId ?? ""} onChange={(e) => setPipelineId(Number(e.target.value))}>
-            {pipelines.data.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {pipelines.data.map((p) => <option key={p.id} value={p.id}>{pipelineLabel(p.name)}</option>)}
           </select>
         )}
         <input className="input" style={{ width: 220 }} placeholder={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -181,7 +181,7 @@ export default function LeadsPage() {
               onDrop={() => drop(col.stage.id)}>
               <div className="column-head">
                 <span className="dot" style={{ background: col.stage.color ?? "var(--muted)" }} />
-                {col.stage.name}
+                {stageLabel(col.stage.name)}
                 <span className="n">{col.total}</span>
               </div>
               <div className="column-body">

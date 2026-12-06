@@ -104,8 +104,8 @@ async def test_bot_reminders_and_notes_land_on_the_lead(client, admin):
 
     tasks = (await client.get("/tasks", params={"lead_id": lead_id, "status": "all"}, headers=headers)).json()["items"]
     titles = sorted(t["title"] for t in tasks)
-    assert titles == ["Демо: Rustam Market", "Позвонить: Rustam Market"], titles
-    demo = next(t for t in tasks if t["title"].startswith("Демо"))
+    assert titles == ["Demo: Rustam Market", "Qo'ng'iroq qilish: Rustam Market"], titles
+    demo = next(t for t in tasks if t["title"].startswith("Demo"))
     assert demo["due_at"].startswith("2030-01-10T10:00")
 
     events = (await client.get(f"/leads/{lead_id}/events", headers=headers)).json()
@@ -116,4 +116,4 @@ async def test_bot_reminders_and_notes_land_on_the_lead(client, admin):
     await send(client, bot_payload(conv=55, event="lead.claimed", idempotency_key="k55-c"))
     tasks = (await client.get("/tasks", params={"lead_id": lead_id, "status": "all"}, headers=headers)).json()["items"]
     status = {t["title"].split(":")[0]: t["status"] for t in tasks}
-    assert status == {"Позвонить": "done", "Демо": "open"}, status
+    assert status == {"Qo'ng'iroq qilish": "done", "Demo": "open"}, status

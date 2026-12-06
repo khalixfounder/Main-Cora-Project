@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.schemas import ORMModel
 
@@ -39,3 +39,7 @@ class MessageOut(ORMModel):
     role: str
     text: str
     sent_at: datetime
+
+
+class SendIn(BaseModel):
+    text: str = Field(min_length=1, max_length=3000)

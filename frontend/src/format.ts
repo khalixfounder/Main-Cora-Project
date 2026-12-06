@@ -118,3 +118,23 @@ export function auditLabel(action: string): string {
   const label = t(key);
   return label === key ? action : label;
 }
+
+/* Names seeded on first start are stored in Russian; show them in the chosen language.
+   A name someone typed (or renamed) is shown as it is. */
+const STAGE_KEYS: Record<string, string> = {
+  "Новый лид": "new", "Связались": "contacted", "Демо / встреча": "demo",
+  "КП отправлено": "proposal", "Продано": "won", "Отказ": "lost",
+};
+
+export function stageLabel(name: string): string {
+  const key = STAGE_KEYS[name.trim()];
+  return key ? t(`stage.${key}`) : name;
+}
+
+export function pipelineLabel(name: string): string {
+  return name.trim() === "Продажи" ? t("pipeline.sales") : name;
+}
+
+export function tariffLabel(name: string, months: number): string {
+  return /^\d+\s*мес\.?$/.test(name.trim()) ? plural(months, "months.n") : name;
+}

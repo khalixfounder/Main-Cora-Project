@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { ChatCard } from "../components/chat";
 import { TaskList } from "../components/tasks";
 import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
-import { fmtDateTime, sourceLabel } from "../format";
+import { fmtDateTime, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { BotInfo, Lead, LeadEvent, Pipeline } from "../types";
@@ -43,6 +43,7 @@ function BotCard({ bot }: { bot: BotInfo }) {
     [t("bot.instagram"), bot.instagram],
     [t("bot.demo"), bot.demo],
     [t("bot.manager"), bot.manager],
+    [t("ticket.rating"), bot.rating ? `${"★".repeat(bot.rating)}${"☆".repeat(Math.max(0, 5 - bot.rating))}${bot.rating_reason ? ` — «${bot.rating_reason}»` : ""}` : null],
   ];
   return (
     <div className="card card-pad bot-card">
@@ -92,13 +93,14 @@ export default function LeadDetailPage() {
   if (!l) return null;
 
   const pipeline = pipelines.data?.find((p) => p.id === l.pipeline_id);
-  const stageName = (sid: number) => pipelines.data?.flatMap((p) => p.stages).find((s) => s.id === sid)?.name ?? `#${sid}`;
+  const stageName = (sid: number) => pipelines.data?.flatMap((p) => p.stages).find((s) => s.id === sid)?.name;
+  const stageText = (sid: number) => { const n = stageName(sid); return n ? stageLabel(n) : `#${sid}`; };
   const reload = () => { lead.reload(); events.reload(); };
 
   const describe = (e: LeadEvent) => {
     const p = e.payload;
     switch (e.type) {
-      case "stage_changed": return `${stageName(p.from_stage_id)} → ${stageName(p.to_stage_id)}`;
+      case "stage_changed": return `${stageText(p.from_stage_id)} → ${stageText(p.to_stage_id)}`;
       case "responsible_changed": return `${userName(p.from_user_id)} → ${userName(p.to_user_id)}`;
       case "updated": return (p.fields ?? []).join(", ");
       case "converted": return <Link to={`/installations/${p.customer_id}`}>{t("common.installation")} #{p.customer_id}</Link>;
@@ -172,7 +174,7 @@ export default function LeadDetailPage() {
             </ul>
           </div>
 
-          {l.external_source === "cora_bot" && <ChatCard path={`/integrations/bot/leads/${l.id}/messages`} />}
+          {l.external_source === "cora_bot" && <ChatCard path={`/integrations/bot/leads/${l.id}/messages`} sendPath={can("leads.edit") ? `/integrations/bot/leads/${l.id}/send` : undefined} />}
           {can("tasks.view") && <TaskList leadId={l.id} title={t("nav.tasks")} />}
         </div>
 
@@ -183,7 +185,7 @@ export default function LeadDetailPage() {
             {pipeline && (
               <select className="input" value={l.stage_id} disabled={!can("leads.edit") || busy}
                 onChange={async (e) => { if (await run(() => api.patch(`/leads/${l.id}`, { stage_id: Number(e.target.value) }), t("event.stage_changed"))) reload(); }}>
-                {pipeline.stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {pipeline.stages.map((s) => <option key={s.id} value={s.id}>{stageLabel(s.name)}</option>)}
               </select>
             )}
           </div>
