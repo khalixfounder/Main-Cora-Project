@@ -1044,3 +1044,16 @@ button.task-kpi:hover { box-shadow: var(--shadow-hover); transform: translateY(-
   .task-owner > span:last-child { display: none; }
   .task-board .filters.toolbar > select { grid-column: 1 / -1; }
 }
+
+/* ================================================== slim scrollbars everywhere */
+* { scrollbar-width: thin; scrollbar-color: rgba(20, 38, 70, 0.18) transparent; }
+*:hover { scrollbar-color: rgba(20, 38, 70, 0.32) transparent; }
+.sidebar, .sidebar:hover { scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(20, 38, 70, 0.2); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(20, 38, 70, 0.36); }
+@media (max-width: 640px) {
+  .page-head > input.input { flex: 1 1 100%; width: 100% !important; }
+  .page-head > select.input { flex: 1 1 0; width: auto !important; min-width: 0; }
+}
