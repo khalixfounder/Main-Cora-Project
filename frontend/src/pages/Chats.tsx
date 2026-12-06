@@ -44,29 +44,32 @@ function Preview({ c }: { c: ChatItem }) {
   );
 }
 
-function ChatHeader({ conv }: { conv: string }) {
+function InfoRow({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="info-row">
+      <span className="info-ico"><Icon name={icon} size={15} /></span>
+      <span className="info-body"><small>{label}</small><span>{children}</span></span>
+    </div>
+  );
+}
+
+/** Everything about the customer, opened from the chat header like a Telegram profile. */
+function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
   const { t } = useI18n();
   const { userName } = useAuth();
-  const { data, error } = useApi<ChatItem>(`/chats/${conv}`);
-  if (error) return <div className="card-pad"><ErrorBox error={error} /></div>;
-  if (!data) return <div className="chat-pane-head"><Spinner /></div>;
   const owner = userName(data.responsible_id);
   return (
-    <div className="chat-pane-head">
-      <div className="row" style={{ gap: 12, alignItems: "center" }}>
-        <Avatar name={data.name} size={44} />
-        <div className="grow" style={{ minWidth: 0 }}>
-          <h2 className="chat-title">{data.name}</h2>
-          <div className="chat-sub">
-            {data.phone && <a href={`tel:${data.phone}`}><Icon name="phone" size={12} /> {data.phone}</a>}
-            <span>{data.channel ? sourceLabel(data.channel) : "Telegram"}</span>
-            {data.language && <span>{LANG_NAMES[data.language] ?? data.language}</span>}
-            <span>{data.count} {t("chats.messagesShort")}{data.media ? ` · ${data.media} ${t("an.media")}` : ""}</span>
-            <span>{t("chats.since")} {fmtDateTime(data.first_at)}</span>
-          </div>
-        </div>
+    <aside className="chat-info">
+      <div className="chat-info-head">
+        <b>{t("chat.info")}</b>
+        <button className="icon-x" onClick={onClose} aria-label={t("common.close")}><Icon name="x" size={15} /></button>
       </div>
-      <div className="chat-links">
+      <div className="chat-info-hero">
+        <Avatar name={data.name} size={76} />
+        <h3>{data.name}</h3>
+        {data.phone && <a href={`tel:${data.phone}`} className="chat-info-phone">{data.phone}</a>}
+      </div>
+      <div className="chat-info-links">
         {data.ticket && (
           <Link to={`/support/${data.ticket.id}`} className="chat-link">
             <Icon name="lifebuoy" size={14} /> {t("chats.ticket")} #{data.ticket.id} <TicketBadge status={data.ticket.status} />
@@ -78,10 +81,53 @@ function ChatHeader({ conv }: { conv: string }) {
             {data.lead.stage && <span className="badge info">{stageLabel(data.lead.stage)}</span>}
           </Link>
         )}
-        {owner && owner !== "—" && <span className="chat-link plain"><Icon name="users" size={14} /> {t("col.responsible")}: <b>{owner}</b></span>}
-        {data.staff.length > 0 && <span className="chat-link plain"><Icon name="check" size={14} /> {t("chats.operators")}: <b>{data.staff.join(", ")}</b></span>}
-        {data.rating ? <span className="chat-link plain"><span className="an-stars">{"★".repeat(data.rating)}</span></span> : null}
       </div>
+      <div className="info-list">
+        {data.ticket?.problem && <InfoRow icon="alert" label={t("chats.ticket")}>{data.ticket.problem}</InfoRow>}
+        <InfoRow icon="send" label={t("chats.channel")}>{data.channel ? sourceLabel(data.channel) : "Telegram"}</InfoRow>
+        {data.language && <InfoRow icon="globe" label={t("chats.language")}>{LANG_NAMES[data.language] ?? data.language}</InfoRow>}
+        <InfoRow icon="chat" label={t("chats.messagesTitle")}>{data.count}{data.media ? ` · ${data.media} ${t("an.media")}` : ""}</InfoRow>
+        <InfoRow icon="clock" label={t("chats.since")}>{fmtDateTime(data.first_at)}</InfoRow>
+        {owner && owner !== "—" && <InfoRow icon="users" label={t("col.responsible")}>{owner}</InfoRow>}
+        {data.staff.length > 0 && <InfoRow icon="check" label={t("chats.operators")}>{data.staff.join(", ")}</InfoRow>}
+        {data.rating ? <InfoRow icon="spark" label={t("an.rating")}><span className="an-stars">{"★".repeat(data.rating)}</span></InfoRow> : null}
+      </div>
+    </aside>
+  );
+}
+
+/** One conversation: a slim header (tap it for the profile), the messages and the composer. */
+function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
+  const { t } = useI18n();
+  const { data, error } = useApi<ChatItem>(`/chats/${conv}`);
+  const [info, setInfo] = useState(() => window.innerWidth >= 1500);
+  const status = data?.ticket ? t(`ticket.${data.ticket.status}`) : data?.lead?.stage ? stageLabel(data.lead.stage) : null;
+  return (
+    <div className={`chat-view${info && data ? " with-info" : ""}`}>
+      <div className="chat-main">
+        <div className="chat-pane-head">
+          <button className="icon-x chats-back" onClick={onBack} aria-label={t("nav.chats")}><Icon name="back" size={16} /></button>
+          {error ? <ErrorBox error={error} /> : !data ? <Spinner /> : (
+            <button className="chat-head-main" onClick={() => setInfo((v) => !v)} title={t("chat.info")}>
+              <Avatar name={data.name} size={40} />
+              <span className="chat-head-text">
+                <b className="chat-title">{data.name}</b>
+                <span className="chat-sub">
+                  {status && <span className={`head-status${data.ticket ? ` t-${data.ticket.status}` : " lead"}`}>{status}</span>}
+                  <span>{data.phone ?? (data.channel ? sourceLabel(data.channel) : "Telegram")}</span>
+                </span>
+              </span>
+            </button>
+          )}
+          {data && (
+            <button className={`icon-x info-toggle${info ? " on" : ""}`} onClick={() => setInfo((v) => !v)} title={t("chat.info")} aria-label={t("chat.info")}>
+              <Icon name="info" size={16} />
+            </button>
+          )}
+        </div>
+        <ChatCard bare path={`/chats/${conv}/messages`} sendPath={data?.can_write ? `/chats/${conv}/send` : undefined} />
+      </div>
+      {info && data && <ChatInfo data={data} onClose={() => setInfo(false)} />}
     </div>
   );
 }
@@ -190,11 +236,7 @@ export default function ChatsPage() {
 
         <section className="chats-pane">
           {selected ? (
-            <>
-              <button className="btn ghost sm chats-back" onClick={() => set({ c: null })}>← {t("nav.chats")}</button>
-              <ChatHeader key={selected} conv={selected} />
-              <ChatPane key={`p-${selected}`} conv={selected} />
-            </>
+            <ChatView key={selected} conv={selected} onBack={() => set({ c: null })} />
           ) : (
             <div className="chats-placeholder">
               <div className="empty-ico"><Icon name="chat" size={30} /></div>
@@ -206,9 +248,4 @@ export default function ChatsPage() {
       </div>
     </>
   );
-}
-
-function ChatPane({ conv }: { conv: string }) {
-  const { data } = useApi<ChatItem>(`/chats/${conv}`);
-  return <ChatCard bare path={`/chats/${conv}/messages`} sendPath={data?.can_write ? `/chats/${conv}/send` : undefined} />;
 }

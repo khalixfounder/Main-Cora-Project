@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { api } from "../api";
-import { fmtDateTime } from "../format";
+import { fmtDateTime, TZ } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { BotFile, BotMessage } from "../types";
@@ -153,11 +153,37 @@ function tagOf(f: File, kind: "auto" | "document"): string {
   return "document";
 }
 
-type Pending = { key: number; tag: string | null; body: string; label: string; at: number };
+type Status = "queued" | "sent" | "done" | "failed";
+type Pending = { key: number; tag: string | null; body: string; label: string; at: number; cmd?: number; status: Status; error?: string | null };
+
+const TIME = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const DAY = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
+
+/** "Bugun", "Kecha" or the date, for the separators between days. */
+function dayLabel(iso: string, t: (k: string) => string): string {
+  const d = new Date(iso);
+  if (DAY(d) === DAY(new Date())) return t("chat.today");
+  if (DAY(d) === DAY(new Date(Date.now() - 86_400_000))) return t("chat.yesterday");
+  return new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }).format(d);
+}
+
+/** Telegram-like marks: a clock while it waits, one tick once the customer has it, two once they wrote back. */
+function Ticks({ state, title }: { state: "wait" | "one" | "two" | "fail"; title: string }) {
+  if (state === "fail") return <span className="ticks fail" title={title}>!</span>;
+  if (state === "wait") return <span className="ticks wait" title={title}><Icon name="clock" size={11} /></span>;
+  return (
+    <span className={`ticks ${state}`} title={title}>
+      <svg viewBox="0 0 18 12" width="16" height="11" aria-hidden>
+        <path d="M1 6.5 4.5 10 11 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        {state === "two" && <path d="M7.5 9.2 8.5 10 15 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+      </svg>
+    </span>
+  );
+}
 type Picked = { f: File; kind: "auto" | "document"; preview: string | null };
 
 /**
- * The bot conversation behind a lead or a support ticket, live (refreshes every 15 s).
+ * The bot conversation behind a lead or a support ticket, live (refreshes every few seconds).
  * With `sendPath`, staff write to the customer through the bot: text, photos and videos,
  * files, voice messages recorded right here, and map pins.
  */
@@ -172,19 +198,41 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
   const [locOpen, setLocOpen] = useState(false);
   const [rec, setRec] = useState<{ started: number; secs: number } | null>(null);
   const [drag, setDrag] = useState(false);
+  const [menu, setMenu] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const sendOnStop = useRef(false);
   const mediaInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
   const { busy, run } = useAction();
   const filePath = sendPath?.replace(/\/send$/, "/files");
 
   useEffect(() => {
-    const ms = pending.length ? 5_000 : 15_000;
+    const ms = pending.length ? 2_000 : 5_000;
     const id = setInterval(() => { if (document.visibilityState === "visible") reload(); }, ms);
     return () => clearInterval(id);
   }, [reload, pending.length]);
+
+  // Where each waiting message is: with the bot, delivered, or failed.
+  const waitingIds = pending.filter((p) => p.cmd && p.status !== "failed" && p.status !== "done").map((p) => p.cmd).join(",");
+  useEffect(() => {
+    if (!waitingIds) return;
+    let alive = true;
+    const check = async () => {
+      try {
+        const r = await api.get<{ items: { id: number; status: Status; error: string | null }[] }>("/integrations/commands/status", { ids: waitingIds });
+        if (!alive) return;
+        setPending((ps) => ps.map((p) => {
+          const c = r.items.find((i) => i.id === p.cmd);
+          return c ? { ...p, status: c.status === "pending" as string ? "queued" : c.status, error: c.error } : p;
+        }));
+      } catch { /* the next tick tries again */ }
+    };
+    check();
+    const id = setInterval(check, 1_500);
+    return () => { alive = false; clearInterval(id); };
+  }, [waitingIds]);
 
   // A pending line disappears once the bot has delivered it and it shows up in the conversation.
   useEffect(() => {
@@ -219,11 +267,20 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
     return () => clearInterval(id);
   }, [rec?.started]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The box grows with the text, up to a few lines, like Telegram.
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text]);
+
   useEffect(() => () => { if (file?.preview) URL.revokeObjectURL(file.preview); }, [file]);
   useEffect(() => () => recorder.current?.stream.getTracks().forEach((tr) => tr.stop()), []);
 
-  const addPending = (tag: string | null, body: string, label: string) =>
-    setPending((ps) => [...ps, { key: Date.now() + Math.random(), tag, body, label, at: Date.now() }]);
+  const addPending = (tag: string | null, body: string, label: string, cmd?: number) =>
+    setPending((ps) => [...ps, { key: Date.now() + Math.random(), tag, body, label, at: Date.now(), cmd, status: "queued" }]);
+  type Sent = { command_id?: number };
 
   const choose = (f: File | undefined, kind: "auto" | "document") => {
     if (!f) return;
@@ -236,7 +293,7 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
     form.append("file", blob, name);
     form.append("kind", kind);
     if (caption) form.append("caption", caption);
-    return run(() => api.upload(filePath!, form), t("chat.sent"));
+    return run(() => api.upload<Sent>(filePath!, form));
   };
 
   const send = async () => {
@@ -244,24 +301,26 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
     const body = text.trim();
     if (file) {
       const tag = tagOf(file.f, file.kind);
-      if (await upload(file.f, file.f.name, file.kind, body)) {
-        addPending(tag, body, `${t(`chat.kind.${tag}`)} · ${file.f.name}`);
+      const r = await upload(file.f, file.f.name, file.kind, body);
+      if (r) {
+        addPending(tag, body, `${t(`chat.kind.${tag}`)} · ${file.f.name}`, r.command_id);
         setFile(null);
         setText("");
       }
       return;
     }
     if (!body) return;
-    if (await run(() => api.post(sendPath, { text: body }), t("chat.sent"))) {
-      addPending(null, body, body);
-      setText("");
-    }
+    setText("");
+    const r = await run(() => api.post<Sent>(sendPath, { text: body }));
+    if (r) addPending(null, body, body, r.command_id);
+    else setText(body);
   };
 
   const sendLocation = async (c: Coords) => {
     const caption = text.trim();
-    if (await run(() => api.post(sendPath!, { location: c, text: caption || null }), t("chat.sent"))) {
-      addPending("location", `${c.lat.toFixed(6)},${c.lng.toFixed(6)}`, `📍 ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`);
+    const r = await run(() => api.post<Sent>(sendPath!, { location: c, text: caption || null }));
+    if (r) {
+      addPending("location", `${c.lat.toFixed(6)},${c.lng.toFixed(6)}`, `📍 ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`, r.command_id);
       setText("");
       setLocOpen(false);
     }
@@ -285,8 +344,9 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
       if (!sendOnStop.current) return;
       const blob = new Blob(chunks.current, { type: r.mimeType || mime || "audio/webm" });
       const caption = text.trim();
-      if (await upload(blob, `voice.${ext}`, "voice", caption)) {
-        addPending("voice", caption, `🎤 ${t("chat.kind.voice")}`);
+      const sent = await upload(blob, `voice.${ext}`, "voice", caption);
+      if (sent) {
+        addPending("voice", caption, `🎤 ${t("chat.kind.voice")}`, sent.command_id);
         setText("");
       }
     };
@@ -313,6 +373,7 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
   };
 
   if (!data) return bare ? <div className="chat-loading"><span className="spinner" /></div> : null;
+  const lastClientAt = data.reduce((acc, m) => (m.role === "user" && m.sent_at > acc ? m.sent_at : acc), "");
   if (data.length === 0 && !sendPath) return null;
   const mmss = rec ? `${Math.floor(rec.secs / 60)}:${String(rec.secs % 60).padStart(2, "0")}` : "";
 
@@ -327,24 +388,37 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
       )}
       {(data.length > 0 || pending.length > 0) && (
         <div className="chat" ref={box} onLoadCapture={stick}>
-          {data.map((m) => {
+          {data.map((m, i) => {
             const p = parse(m);
             const caption = p.tag === "location" ? p.body.split("\n").slice(1).join("\n") : p.body;
             const hidden = p.tag === "file" && !m.file; // "[file] name" with no file yet: the chip already says it
+            const newDay = i === 0 || DAY(new Date(data[i - 1].sent_at)) !== DAY(new Date(m.sent_at));
+            const out = p.who !== "client";
+            const seen = out && m.sent_at <= lastClientAt;
             return (
-              <div key={m.id} className={`bubble ${p.who}${p.tag && (m.file || p.tag === "location") ? " media" : ""}`}>
-                <div className="who">{p.who === "client" ? t("chat.client") : p.who === "staff" ? (m.author ? `${t("chat.staff")} · ${m.author}` : t("chat.staff")) : "Cora AI"}</div>
-                {p.tag && <Attachment tag={p.tag} file={m.file} body={p.body} />}
-                {caption && !hidden && <div className="text">{caption}</div>}
-                <div className="at">{fmtDateTime(m.sent_at)}</div>
-              </div>
+              <Fragment key={m.id}>
+                {newDay && <div className="chat-day"><span>{dayLabel(m.sent_at, t)}</span></div>}
+                <div className={`bubble ${p.who}${p.tag && (m.file || p.tag === "location") ? " media" : ""}`}>
+                  <div className="who">{p.who === "client" ? t("chat.client") : p.who === "staff" ? (m.author ? `${t("chat.staff")} · ${m.author}` : t("chat.staff")) : "Cora AI"}</div>
+                  {p.tag && <Attachment tag={p.tag} file={m.file} body={p.body} />}
+                  {caption && !hidden && <div className="text">{caption}</div>}
+                  <div className="at" title={fmtDateTime(m.sent_at)}>
+                    {TIME.format(new Date(m.sent_at))}
+                    {out && <Ticks state={seen ? "two" : "one"} title={seen ? t("chat.seen") : t("chat.delivered")} />}
+                  </div>
+                </div>
+              </Fragment>
             );
           })}
           {pending.map((p) => (
-            <div key={p.key} className="bubble staff pending">
+            <div key={p.key} className={`bubble staff pending${p.status === "failed" ? " failed" : ""}`}>
               <div className="who">{t("chat.staff")}</div>
               <div className="text">{p.label}{p.tag && p.body && p.tag !== "location" ? `\n${p.body}` : ""}</div>
-              <div className="at">{t("chat.pending")}</div>
+              <div className="at">
+                {p.status === "failed" ? <span className="fail-text">{t("chat.failed")}</span> : TIME.format(new Date(p.at))}
+                <Ticks state={p.status === "failed" ? "fail" : p.status === "done" ? "one" : "wait"}
+                  title={p.status === "failed" ? `${t("chat.failed")}${p.error ? `: ${p.error}` : ""}` : p.status === "done" ? t("chat.delivered") : t("chat.pending")} />
+              </div>
             </div>
           ))}
         </div>
@@ -368,38 +442,46 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
               <span className="rec-dot" /> <b>{t("chat.recording")}</b> <span className="mono">{mmss}</span>
               <span className="grow" />
               <button className="btn sm ghost" onClick={() => stopRec(false)}>{t("common.cancel")}</button>
-              <button className="btn sm primary" onClick={() => stopRec(true)} disabled={rec.secs < 1}>
-                <Icon name="send" size={14} /> {t("chat.send")}
+              <button className="send-round" onClick={() => stopRec(true)} disabled={rec.secs < 1} title={t("chat.send")} aria-label={t("chat.send")}>
+                <Icon name="send" size={17} />
               </button>
             </div>
           ) : (
-            <textarea className="input" rows={2} maxLength={3000} value={text}
-              placeholder={file ? t("chat.captionPlaceholder") : t("chat.placeholder")}
-              onChange={(e) => setText(e.target.value)} onPaste={onPaste}
-              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } }} />
-          )}
-          {!rec && (
-            <div className="row compose-bar">
-              <div className="compose-tools">
-                <button className="tool" title={t("chat.attachMedia")} aria-label={t("chat.attachMedia")} onClick={() => mediaInput.current?.click()} disabled={busy}>
-                  <Icon name="image" size={17} />
+            <div className="compose-row">
+              <div className="attach-wrap">
+                <button className={`tool attach-btn${menu ? " on" : ""}`} title={t("chat.attach")} aria-label={t("chat.attach")} aria-expanded={menu}
+                  onClick={() => setMenu((v) => !v)} disabled={busy}>
+                  <Icon name="clip" size={20} />
                 </button>
-                <button className="tool" title={t("chat.attachFile")} aria-label={t("chat.attachFile")} onClick={() => fileInput.current?.click()} disabled={busy}>
-                  <Icon name="clip" size={17} />
-                </button>
-                <button className="tool" title={t("chat.voice")} aria-label={t("chat.voice")} onClick={startRec} disabled={busy || !!file}>
-                  <Icon name="mic" size={17} />
-                </button>
-                <button className="tool" title={t("chat.location")} aria-label={t("chat.location")} onClick={() => setLocOpen(true)} disabled={busy || !!file}>
-                  <Icon name="pin" size={17} />
-                </button>
+                {menu && (
+                  <div className="attach-menu" role="menu" onMouseLeave={() => setMenu(false)}>
+                    <button role="menuitem" onClick={() => { setMenu(false); mediaInput.current?.click(); }}>
+                      <span className="am-ico photo"><Icon name="image" size={16} /></span>{t("chat.attachMedia")}
+                    </button>
+                    <button role="menuitem" onClick={() => { setMenu(false); fileInput.current?.click(); }}>
+                      <span className="am-ico file"><Icon name="file" size={16} /></span>{t("chat.attachFile")}
+                    </button>
+                    <button role="menuitem" disabled={!!file} onClick={() => { setMenu(false); setLocOpen(true); }}>
+                      <span className="am-ico loc"><Icon name="pin" size={16} /></span>{t("chat.location")}
+                    </button>
+                  </div>
+                )}
                 <input ref={mediaInput} type="file" hidden accept="image/*,video/*" onChange={(e) => { choose(e.target.files?.[0], "auto"); e.target.value = ""; }} />
                 <input ref={fileInput} type="file" hidden onChange={(e) => { choose(e.target.files?.[0], "document"); e.target.value = ""; }} />
               </div>
-              <span className="muted small grow compose-hint">{t("chat.hint")}</span>
-              <button className="btn primary sm" disabled={busy || (!text.trim() && !file)} onClick={send}>
-                <Icon name="send" size={14} /> {t("chat.send")}
-              </button>
+              <textarea ref={area} className="compose-input" rows={1} maxLength={3000} value={text}
+                placeholder={file ? t("chat.captionPlaceholder") : t("chat.placeholder")}
+                onChange={(e) => setText(e.target.value)} onPaste={onPaste}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+              {text.trim() || file ? (
+                <button className="send-round" disabled={busy} onClick={send} title={t("chat.send")} aria-label={t("chat.send")}>
+                  <Icon name="send" size={17} />
+                </button>
+              ) : (
+                <button className="send-round mic" onClick={startRec} disabled={busy} title={t("chat.voice")} aria-label={t("chat.voice")}>
+                  <Icon name="mic" size={18} />
+                </button>
+              )}
             </div>
           )}
         </div>

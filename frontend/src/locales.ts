@@ -869,9 +869,15 @@ const T: Record<string, Row> = {
   "stage.lost": ["Rad etildi", "Рад шуд", "Отказ", "Lost"],
   "pipeline.sales": ["Sotuvlar", "Фурӯш", "Продажи", "Sales"],
   "chat.send": ["Yuborish", "Фиристодан", "Отправить", "Send"],
-  "chat.placeholder": ["Mijozga xabar… (Ctrl+Enter — yuborish)", "Паём ба мизоҷ… (Ctrl+Enter — фиристодан)", "Сообщение клиенту… (Ctrl+Enter — отправить)", "Message to the customer… (Ctrl+Enter to send)"],
+  "chat.placeholder": ["Xabar yozing…", "Паём нависед…", "Сообщение…", "Write a message…"],
   "chat.sent": ["Xabar bot orqali mijozga yuborilmoqda", "Паём тавассути бот ба мизоҷ фиристода мешавад", "Сообщение уходит клиенту через бота", "The message is on its way to the customer via the bot"],
   "chat.pending": ["yuborilmoqda…", "фиристода мешавад…", "отправляется…", "sending…"],
+  "chat.today": ["Bugun", "Имрӯз", "Сегодня", "Today"],
+  "chat.yesterday": ["Kecha", "Дирӯз", "Вчера", "Yesterday"],
+  "chat.delivered": ["Mijozga yetkazildi", "Ба мизоҷ расид", "Доставлено клиенту", "Delivered to the customer"],
+  "chat.seen": ["Mijoz ko'rdi — keyin yozdi", "Мизоҷ дид — баъд навишт", "Клиент видел — ответил после", "Seen: the customer wrote after it"],
+  "chat.failed": ["Yuborilmadi", "Фиристода нашуд", "Не отправлено", "Not sent"],
+  "chat.info": ["Ma'lumot", "Маълумот", "Информация", "Info"],
   "chat.hint": [
     "Mijoz xabarni Cora AI botida oladi",
     "Мизоҷ паёмро дар боти Cora AI мегирад",
@@ -921,6 +927,7 @@ const T: Record<string, Row> = {
   "period.prev": ["O'tgan oy", "Моҳи гузашта", "Прошлый месяц", "Last month"],
 
   // ------------------------------------------------------------- chat: photos, voice, files, location
+  "chat.attach": ["Biriktirish", "Замима", "Прикрепить", "Attach"],
   "chat.attachMedia": ["Rasm yoki video", "Акс ё видео", "Фото или видео", "Photo or video"],
   "chat.attachFile": ["Fayl", "Файл", "Файл", "File"],
   "chat.voice": ["Ovozli xabar yozish", "Сабти паёми овозӣ", "Записать голосовое", "Record a voice message"],
@@ -928,7 +935,7 @@ const T: Record<string, Row> = {
   "chat.recording": ["Yozilmoqda", "Сабт шуда истодааст", "Идёт запись", "Recording"],
   "chat.micDenied": ["Mikrofonga ruxsat berilmadi", "Ба микрофон иҷозат дода нашуд", "Нет доступа к микрофону", "Microphone access was denied"],
   "chat.tooBig": ["Fayl 20 MB dan katta — Telegram qabul qilmaydi", "Файл аз 20 MB калон аст — Telegram қабул намекунад", "Файл больше 20 МБ — Telegram его не примет", "The file is over 20 MB, Telegram won't take it"],
-  "chat.captionPlaceholder": ["Izoh (ixtiyoriy)… (Ctrl+Enter — yuborish)", "Шарҳ (ихтиёрӣ)… (Ctrl+Enter — фиристодан)", "Подпись (необязательно)… (Ctrl+Enter — отправить)", "Caption (optional)… (Ctrl+Enter to send)"],
+  "chat.captionPlaceholder": ["Izoh (ixtiyoriy)…", "Шарҳ (ихтиёрӣ)…", "Подпись (необязательно)…", "Caption (optional)…"],
   "chat.download": ["yuklab olish", "боргирӣ", "скачать", "download"],
   "chat.kind.photo": ["Rasm", "Акс", "Фото", "Photo"],
   "chat.kind.video": ["Video", "Видео", "Видео", "Video"],
@@ -1032,6 +1039,9 @@ const T: Record<string, Row> = {
   "chats.operators": ["Gaplashgan xodimlar", "Кормандони суҳбаткарда", "Общались", "Talked to"],
   "chats.messagesShort": ["ta xabar", "паём", "сообщ.", "messages"],
   "chats.since": ["boshlangan", "оғоз", "с", "since"],
+  "chats.channel": ["Kanal", "Канал", "Канал", "Channel"],
+  "chats.language": ["Til", "Забон", "Язык", "Language"],
+  "chats.messagesTitle": ["Xabarlar", "Паёмҳо", "Сообщения", "Messages"],
 
   // ------------------------------------------------------------------ errors
   "err.generic": ["Xatolik yuz berdi", "Хатогӣ рух дод", "Произошла ошибка", "Something went wrong"],

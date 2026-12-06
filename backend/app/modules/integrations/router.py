@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import get_session, utcnow
-from app.core.deps import Principal, require
+from app.core.deps import Principal, get_principal, require
 from app.core.errors import AppError, AuthError, NotFound
 from app.modules.auth.models import User
 from app.modules.integrations import files, outbound, service
@@ -171,6 +171,20 @@ async def _signed(request: Request, max_body: int = 64 * 1024) -> dict:
     if not fresh:
         raise AuthError("Stale request", code="invalid_signature")
     return data
+
+
+@router.get("/commands/status")
+async def command_status(
+    ids: str = Query(..., max_length=400),
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Where the caller's own messages to customers are: waiting, handed to the bot, delivered or failed."""
+    wanted = [int(x) for x in ids.split(",") if x.strip().isdigit()][:50]
+    rows = (await session.scalars(
+        select(BotCommand).where(BotCommand.id.in_(wanted), BotCommand.created_by_id == principal.id)
+    )).all() if wanted else []
+    return {"items": [{"id": c.id, "status": c.status, "error": c.error} for c in rows]}
 
 
 @router.post("/bot/commands/pull")

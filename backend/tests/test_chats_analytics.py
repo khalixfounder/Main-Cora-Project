@@ -46,6 +46,11 @@ async def test_every_chat_in_one_place_admins_see_their_own(client, admin):
     r = await client.post("/chats/600/send", json={"text": "Hal bo'ldimi?"}, headers=ali_h)
     assert r.status_code == 202
     assert (await pull(client))[-1]["payload"]["text"] == "Hal bo'ldimi?"
+    cid = r.json()["command_id"]
+    st = (await client.get("/integrations/commands/status", params={"ids": f"{cid},999999"}, headers=ali_h)).json()
+    assert st["items"] == [{"id": cid, "status": "sent", "error": None}]
+    _, admin_h = admin  # only the sender sees it
+    assert (await client.get("/integrations/commands/status", params={"ids": str(cid)}, headers=admin_h)).json()["items"] == []
     assert (await client.post("/chats/601/send", json={"text": "x"}, headers=ali_h)).status_code == 404
 
 
