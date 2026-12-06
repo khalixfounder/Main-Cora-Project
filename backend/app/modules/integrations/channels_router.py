@@ -62,6 +62,9 @@ async def _clean_config(session: AsyncSession, provider: str, current: dict, cha
     return out
 
 
+REQUIRED_CONFIG = {"meta": ("page_id",), "amocrm": ("domain",)}
+
+
 @router.get("/channels")
 async def list_channels(_: Principal = Depends(require("settings.manage")),
                         session: AsyncSession = Depends(get_session)) -> list[dict]:
@@ -91,6 +94,13 @@ async def save_channel(provider: Provider, data: ChannelIn, principal: Principal
     if data.enabled is not None:
         acc.enabled = data.enabled
         changed.append("enabled")
+    if acc.enabled:
+        # switching on (or keeping on) needs every key and the required ids; say which are missing
+        have = channels.view(acc)["secrets_set"]
+        missing = [k for k in secret_fields if not have.get(k)]
+        missing += [k for k in REQUIRED_CONFIG[provider] if not (acc.config or {}).get(k)]
+        if missing:
+            raise BadConfig("Fill in the keys before switching on", code="missing_keys", details={"fields": missing})
     acc.updated_by_id = principal.id
     # Only names of what changed: key values never reach the audit log.
     record(session, actor_id=principal.id, action="integration.update", entity_type="integration",

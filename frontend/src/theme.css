@@ -1226,3 +1226,4 @@ button.task-kpi:hover { box-shadow: var(--shadow-hover); transform: translateY(-
 .code-step .login-logo { width: 150px; max-width: 150px; height: auto; margin: 0 auto 4px; }
 .code-step .code-ico { margin: 0 auto; }
 .code-step .code-links { align-self: stretch; }
+.input.invalid { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,0.14); background: #fff8f8; }

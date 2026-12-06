@@ -9,6 +9,7 @@ function message(code: string, fallback: string, details?: any): string {
   const vars: Record<string, string | number> = {};
   if (details && typeof details === "object" && !Array.isArray(details)) {
     for (const [k, v] of Object.entries(details)) if (typeof v === "string" || typeof v === "number") vars[k] = v;
+    if (Array.isArray(details.fields)) vars.fields = details.fields.map((f: string) => { const k = `ch.f.${f}`; const v = t(k); return v === k ? f : v; }).join(", ");
     if (typeof details.retry_after === "number") vars.minutes = Math.max(1, Math.ceil(details.retry_after / 60));
   }
   const text = t(key, vars);

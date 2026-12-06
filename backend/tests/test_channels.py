@@ -159,3 +159,14 @@ async def test_channel_settings_need_permission(client, admin, sales):
     _, sh = sales
     assert (await client.get("/integrations/channels", headers=sh)).status_code == 403
     assert (await client.put("/integrations/channels/meta", json={"enabled": True}, headers=sh)).status_code == 403
+
+
+async def test_channel_cannot_switch_on_without_keys(client, admin):
+    _, h = admin
+    r = await client.put("/integrations/channels/meta", json={"enabled": True}, headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "missing_keys"
+    assert set(r.json()["error"]["details"]["fields"]) == {"app_secret", "page_token", "page_id"}
+    # keys and the switch in one request
+    r = await client.put("/integrations/channels/meta", headers=h, json={
+        "enabled": True, "config": {"page_id": "123"}, "secrets": {"app_secret": "s1", "page_token": "t1"}})
+    assert r.status_code == 200 and r.json()["enabled"] is True

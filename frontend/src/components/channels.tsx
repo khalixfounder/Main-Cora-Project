@@ -19,6 +19,8 @@ export type Channel = {
   last_error_at: string | null;
 };
 
+const REQUIRED: Record<string, string[]> = { meta: ["page_id"], amocrm: ["domain"] };
+
 const FIELDS: Record<Channel["provider"], { config: string[]; secrets: string[]; toggles: string[] }> = {
   meta: { config: ["page_id", "ig_user_id"], secrets: ["app_secret", "page_token"], toggles: ["dm", "comments", "lead_ads"] },
   amocrm: { config: ["domain"], secrets: ["access_token"], toggles: [] },
@@ -51,6 +53,8 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
     Object.fromEntries([...f.config, "responsible_id"].map((k) => [k, ch.config[k] == null ? "" : String(ch.config[k])])));
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [test, setTest] = useState<{ ok: boolean; error?: string; [k: string]: unknown } | null>(null);
+  const [missing, setMissing] = useState<string[]>([]);
+  const toast = useToast();
   const url = `${window.location.origin}${ch.webhook_path}`;
   const p = ch.provider;
 
@@ -77,6 +81,24 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
     if (r) setTest(r);
   };
   const ready = f.secrets.every((k) => ch.secrets_set[k]);
+  // what switching on still lacks, counting what is typed in the form but not saved yet
+  const lacking = () => [
+    ...f.secrets.filter((k) => !ch.secrets_set[k] && !(keys[k] ?? "").trim()),
+    ...(REQUIRED[p] ?? []).filter((k) => !(cfg[k] ?? "").trim()),
+  ];
+  const switchOn = async (on: boolean) => {
+    if (!on) { setMissing([]); return save({ enabled: false }); }
+    const need = lacking();
+    if (need.length) {
+      setMissing(need);
+      toast(t("ch.fillFirst", { fields: need.map((k) => t(`ch.f.${k}`)).join(", ") }), true);
+      document.getElementById(`ch-${p}-${need[0]}`)?.focus();
+      return;
+    }
+    setMissing([]);
+    await save({ enabled: true });
+  };
+  const typedAll = lacking().length === 0;
 
   return (
     <div className={`card channel-card ch-${p}${ch.enabled ? " on" : ""}`}>
@@ -87,8 +109,8 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
           <div className="muted small">{t(`ch.${p}.sub`)}</div>
         </div>
         <label className="switch" title={ch.enabled ? t("ch.on") : t("ch.off")}>
-          <input type="checkbox" checked={ch.enabled} disabled={busy || (!ch.enabled && !ready)}
-            onChange={(e) => save({ enabled: e.target.checked })} />
+          <input type="checkbox" checked={ch.enabled} disabled={busy}
+            onChange={(e) => switchOn(e.target.checked)} />
           <span />
         </label>
       </div>
@@ -107,16 +129,17 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
         {f.config.map((k) => (
           <label key={k} className="field">
             <span className="field-label">{t(`ch.f.${k}`)}</span>
-            <input className="input" value={cfg[k] ?? ""} placeholder={t(`ch.f.${k}.ph`)} onChange={(e) => setCfg((s) => ({ ...s, [k]: e.target.value }))} />
+            <input id={`ch-${p}-${k}`} className={`input${missing.includes(k) ? " invalid" : ""}`} value={cfg[k] ?? ""} placeholder={t(`ch.f.${k}.ph`)}
+              onChange={(e) => { setCfg((s) => ({ ...s, [k]: e.target.value })); setMissing((m) => m.filter((x) => x !== k)); }} />
           </label>
         ))}
         {f.secrets.map((k) => (
           <label key={k} className="field">
             <span className="field-label"><Icon name="key" size={12} /> {t(`ch.f.${k}`)}
               {ch.secrets_set[k] && <em className="ch-saved"><Icon name="check" size={11} /> {t("ch.keySaved")}</em>}</span>
-            <input className="input" type="password" autoComplete="new-password" value={keys[k] ?? ""}
+            <input id={`ch-${p}-${k}`} className={`input${missing.includes(k) ? " invalid" : ""}`} type="password" autoComplete="new-password" value={keys[k] ?? ""}
               placeholder={ch.secrets_set[k] ? "••••••••••••  " + t("ch.keepKey") : t("ch.enterKey")}
-              onChange={(e) => setKeys((s) => ({ ...s, [k]: e.target.value }))} />
+              onChange={(e) => { setKeys((s) => ({ ...s, [k]: e.target.value })); setMissing((m) => m.filter((x) => x !== k)); }} />
           </label>
         ))}
         <label className="field">
@@ -141,7 +164,12 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
       )}
 
       <div className="ch-actions">
-        <button className="btn primary" disabled={busy} onClick={() => save()}>{t("common.save")}</button>
+        {!ch.enabled && typedAll ? (
+          <button className="btn primary" disabled={busy} onClick={() => switchOn(true)}><Icon name="check" size={14} /> {t("ch.saveOn")}</button>
+        ) : (
+          <button className="btn primary" disabled={busy} onClick={() => save()}>{t("common.save")}</button>
+        )}
+        {!ch.enabled && typedAll && <button className="btn" disabled={busy} onClick={() => save()}>{t("ch.saveOnly")}</button>}
         <button className="btn" disabled={busy || !ready} onClick={check}><Icon name="spark" size={14} /> {t("ch.test")}</button>
         {test && (test.ok
           ? <span className="ch-test ok"><Icon name="check" size={14} /> {t("ch.test.ok")} {String(test.account ?? test.page ?? "")}{test.instagram ? ` · @${String(test.instagram)}` : ""}</span>
