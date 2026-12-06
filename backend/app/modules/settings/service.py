@@ -16,6 +16,11 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
     "currencies": (["TJS", "UZS", "USD"], list, "To'lov valyutalari"),
     "partners_enabled": (False, bool, "Hamkorlar moduli (M4) yoqilganmi"),
     "amo_sync_mode": ("off", str, "amoCRM rejimi: off | import | sync"),
+    "twofa_mode": ("off", str, "Telegram kodi bilan kirish: off | admins | all"),
+    "lockout_attempts": (5, int, "Nechta noto'g'ri paroldan keyin vaqtincha bloklanadi"),
+    "lockout_minutes": (15, int, "Bloklash muddati, daqiqa"),
+    "password_min_length": (10, int, "Parolning eng kam uzunligi"),
+    "session_idle_days": (14, int, "Shuncha kun ishlatilmagan sessiya avtomatik yopiladi"),
     "regions": (
         [
             "Душанбе", "Согдийская область", "Хатлонская область",
@@ -32,7 +37,7 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
     ),
 }
 
-ENUM_VALUES = {"amo_sync_mode": {"off", "import", "sync"}}
+ENUM_VALUES = {"amo_sync_mode": {"off", "import", "sync"}, "twofa_mode": {"off", "admins", "all"}}
 
 
 def coerce(key: str, value):

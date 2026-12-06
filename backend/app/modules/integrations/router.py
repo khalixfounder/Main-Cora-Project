@@ -216,8 +216,12 @@ async def ack_commands(request: Request, session: AsyncSession = Depends(get_ses
         if cmd is None or cmd.status in ("done", "failed"):
             continue
         cmd.done_at = utcnow()
+        if cmd.action == "staff_dm":  # a login code: never keep it once the bot has it
+            cmd.payload = {"tg_id": (cmd.payload or {}).get("tg_id"), "text": "[redacted]"}
         if r.get("ok"):
             cmd.status = "done"
+        elif cmd.action == "staff_dm":
+            cmd.status, cmd.error = "failed", str(r.get("error") or "")[:200]
         else:
             cmd.status, cmd.error = "failed", str(r.get("error") or "")[:200]
             if cmd.created_by_id:

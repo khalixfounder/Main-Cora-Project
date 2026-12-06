@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import delete, func, or_, select
@@ -18,8 +19,14 @@ from app.core.security import (
     verify_password,
 )
 from app.modules.audit.service import record, snapshot
+from app.modules.notifications.service import notify
+from app.modules.settings.service import get_value
 from app.modules.auth import schemas as s
+from app.modules.auth import security as sec
 from app.modules.auth.models import (
+    LoginAttempt,
+    LoginChallenge,
+    UserSession,
     Permission,
     RefreshToken,
     Role,
@@ -49,38 +56,98 @@ roles_router = APIRouter(tags=["roles"])
 # --------------------------------------------------------------------- auth
 
 
-async def _issue_tokens(session: AsyncSession, user: User) -> s.TokenPair:
-    access, access_exp = create_access_token(user.id)
+async def _issue_tokens(session: AsyncSession, user: User, sid: str | None = None) -> s.TokenPair:
+    access, access_exp = create_access_token(user.id, sid)
     refresh, jti, refresh_exp = create_refresh_token(user.id)
-    session.add(RefreshToken(jti=jti, user_id=user.id, expires_at=refresh_exp))
+    session.add(RefreshToken(jti=jti, user_id=user.id, expires_at=refresh_exp, session_id=sid))
     return s.TokenPair(access_token=access, refresh_token=refresh, access_expires_at=access_exp)
 
 
-@auth_router.post("/login", response_model=s.TokenPair)
+_DUMMY_HASH = hash_password("cora-timing-equalizer")
+
+
+async def _finish_login(session: AsyncSession, user: User, ip: str | None, ua: str | None, twofa: bool) -> s.LoginOut:
+    """Open a device session, warn about a new device, hand out tokens."""
+    new_device = await sec.is_new_device(session, user.id, ip, ua)
+    us = sec.new_session(session, user, ip, ua, twofa)
+    await session.flush()
+    user.last_login_at = utcnow()
+    tokens = await _issue_tokens(session, user, us.id)
+    session.add(LoginAttempt(login=(user.email or user.phone or str(user.id)).lower()[:254], user_id=user.id, ip=ip,
+                             user_agent=ua, success=True, reason="ok"))
+    record(session, actor_id=user.id, action="auth.login", entity=user,
+           meta={"ip": ip, "device": sec.device_name(ua), "twofa": twofa, "new_device": new_device})
+    if new_device:
+        await notify(session, user_id=user.id, type="security.new_device", title="Новый вход в Cora",
+                     body=f"{sec.device_name(ua)} · {ip or '?'}", params={"device": sec.device_name(ua), "ip": ip or "?"},
+                     entity_type="user", entity_id=user.id)
+    await session.commit()
+    return s.LoginOut(**tokens.model_dump())
+
+
+@auth_router.post("/login", response_model=s.LoginOut)
 async def login(data: s.LoginIn, request: Request, session: AsyncSession = Depends(get_session)):
+    ip, ua = sec.client_info(request)
     login_value = data.login.strip()
+    key = login_value.lower()[:254]
+    wait = await sec.lock_state(session, key, ip)
+    if wait:
+        await sec.note_attempt(key, None, ip, ua, False, "locked")
+        raise sec.TooManyAttempts("Too many attempts, try again later", details={"retry_after": wait})
     user = await session.scalar(
-        select(User).where(or_(func.lower(User.email) == login_value.lower(), User.phone.in_(_phone_variants(login_value))))
+        select(User).where(or_(func.lower(User.email) == key, User.phone.in_(_phone_variants(login_value))))
     )
+    if user is None:
+        verify_password(data.password, _DUMMY_HASH)  # same time whether or not the login exists
     if user is None or not verify_password(data.password, user.password_hash):
+        await sec.note_attempt(key, user.id if user else None, ip, ua, False, "bad_password")
         raise AuthError("Invalid login or password", code="invalid_credentials")
     if not user.is_active:
+        await sec.note_attempt(key, user.id, ip, ua, False, "inactive")
         raise AuthError("User inactive", code="user_inactive")
-    user.last_login_at = utcnow()
-    tokens = await _issue_tokens(session, user)
-    record(
-        session,
-        actor_id=user.id,
-        action="auth.login",
-        entity=user,
-        meta={"ip": request.client.host if request.client else None},
-    )
+    if await sec.needs_code(session, user):
+        ch = await sec.start_challenge(session, user, ip, ua)
+        session.add(LoginAttempt(login=key, user_id=user.id, ip=ip, user_agent=ua, success=False, reason="2fa_sent"))
+        await session.commit()
+        return s.LoginOut(twofa={"challenge": ch.id, "via": "telegram", "hint": sec.tg_hint(user),
+                                 "expires_at": ch.expires_at.isoformat()})
+    return await _finish_login(session, user, ip, ua, twofa=False)
+
+
+async def _challenge(session: AsyncSession, cid: str) -> tuple[LoginChallenge, User]:
+    ch = await session.get(LoginChallenge, cid, with_for_update=True)
+    if ch is None or ch.used_at is not None or ch.expires_at < utcnow() or ch.attempts >= sec.CODE_ATTEMPTS:
+        raise AuthError("The code has expired, sign in again", code="code_expired")
+    user = await session.get(User, ch.user_id)
+    if user is None or not user.is_active:
+        raise AuthError("User inactive", code="user_inactive")
+    return ch, user
+
+
+@auth_router.post("/login/2fa", response_model=s.LoginOut)
+async def login_code(data: s.CodeIn, request: Request, session: AsyncSession = Depends(get_session)):
+    ip, ua = sec.client_info(request)
+    ch, user = await _challenge(session, data.challenge)
+    if not sec.code_ok(ch, data.code):
+        ch.attempts += 1
+        left = sec.CODE_ATTEMPTS - ch.attempts
+        await session.commit()
+        await sec.note_attempt((user.email or user.phone or str(user.id)).lower(), user.id, ip, ua, False, "2fa_bad")
+        raise AuthError("Wrong code", code="invalid_code", details={"attempts_left": left})
+    ch.used_at = utcnow()
+    return await _finish_login(session, user, ip, ua, twofa=True)
+
+
+@auth_router.post("/login/2fa/resend")
+async def login_code_resend(data: s.ChallengeIn, session: AsyncSession = Depends(get_session)) -> dict:
+    ch, user = await _challenge(session, data.challenge)
+    await sec.resend(session, ch, user)
     await session.commit()
-    return tokens
+    return {"ok": True, "expires_at": ch.expires_at, "hint": sec.tg_hint(user)}
 
 
 @auth_router.post("/refresh", response_model=s.TokenPair)
-async def refresh(data: s.RefreshIn, session: AsyncSession = Depends(get_session)):
+async def refresh(data: s.RefreshIn, request: Request, session: AsyncSession = Depends(get_session)):
     payload = decode_token(data.refresh_token, "refresh")
     stored = await session.get(RefreshToken, payload["jti"], with_for_update=True)
     if stored is None or stored.revoked_at is not None:
@@ -88,8 +155,24 @@ async def refresh(data: s.RefreshIn, session: AsyncSession = Depends(get_session
     user = await session.get(User, stored.user_id)
     if user is None or not user.is_active:
         raise AuthError("User inactive", code="user_inactive")
+    sid = stored.session_id
+    if sid:
+        us = await session.get(UserSession, sid, with_for_update=True)
+        if us is None or us.revoked_at is not None:
+            raise AuthError("Session ended", code="session_revoked")
+        idle = int(await get_value(session, "session_idle_days") or 0)
+        if idle and utcnow() - us.last_seen_at > timedelta(days=idle):
+            await sec.end_sessions(session, user.id, by=None, reason="idle", only=sid)
+            await session.commit()
+            raise AuthError("Session expired", code="session_revoked")
+        us.last_seen_at = utcnow()
+    else:  # a token from before device sessions: give it one
+        ip, ua = sec.client_info(request)
+        us = sec.new_session(session, user, ip, ua, False)
+        await session.flush()
+        sid = us.id
     stored.revoked_at = utcnow()  # rotation: each refresh token works once
-    tokens = await _issue_tokens(session, user)
+    tokens = await _issue_tokens(session, user, sid)
     await session.commit()
     return tokens
 
@@ -103,17 +186,21 @@ async def logout(data: s.RefreshIn, session: AsyncSession = Depends(get_session)
     stored = await session.get(RefreshToken, payload["jti"])
     if stored and stored.revoked_at is None:
         stored.revoked_at = utcnow()
+        if stored.session_id:
+            await sec.end_sessions(session, stored.user_id, by=stored.user_id, reason="logout", only=stored.session_id)
         await session.commit()
 
 
 @auth_router.get("/me", response_model=s.MeOut)
-async def me(principal: Principal = Depends(get_principal)):
+async def me(principal: Principal = Depends(get_principal), session: AsyncSession = Depends(get_session)):
     perms = (
         {code: ["all"] for code in PERMISSIONS}
         if principal.user.is_superadmin
         else principal.permissions()
     )
-    return s.MeOut(user=s.UserOut.model_validate(principal.user), permissions=perms)
+    warning = "link_telegram" if await sec.policy_blocked(session, principal.user) else None
+    return s.MeOut(user=s.UserOut.model_validate(principal.user), permissions=perms, session_id=principal.sid,
+                   security_warning=warning)
 
 
 @auth_router.patch("/me", response_model=s.UserOut)
@@ -220,11 +307,13 @@ async def create_user(
     if data.role_ids and not principal.has("roles.manage"):
         raise PermissionDenied("Assigning roles needs roles.manage", details={"permission": "roles.manage"})
     await _ensure_unique(session, data.email, data.phone)
+    await sec.check_password(session, data.password, User(full_name=data.full_name, email=data.email, phone=data.phone))
     user = User(
         full_name=data.full_name,
         email=data.email,
         phone=data.phone,
         password_hash=hash_password(data.password),
+        password_changed_at=utcnow(),
         team_id=data.team_id,
         region=data.region,
         tg_id=data.tg_id,
@@ -280,9 +369,14 @@ async def update_user(
     for key, value in changes.items():
         setattr(user, key, value)
     if password:
+        await sec.check_password(session, password, user)
         user.password_hash = hash_password(password)
+        user.password_changed_at = utcnow()
+        # a reset password logs the person out everywhere
+        await sec.end_sessions(session, user.id, by=principal.id, reason="password_reset")
     if changes.get("is_active") is False:
         await _revoke_all(session, user.id)
+        await sec.end_sessions(session, user.id, by=principal.id, reason="deactivated")
     record(session, actor_id=principal.id, action="user.update", entity=user, before=before, after=snapshot(user))
     if password:
         record(session, actor_id=principal.id, action="user.password_reset", entity=user)

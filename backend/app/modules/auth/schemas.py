@@ -22,6 +22,35 @@ class TokenPair(BaseModel):
     access_expires_at: datetime
 
 
+class LoginOut(BaseModel):
+    """Tokens, or (when a Telegram code is needed) the challenge to answer at /auth/login/2fa."""
+
+    access_token: str | None = None
+    refresh_token: str | None = None
+    token_type: str = "bearer"
+    access_expires_at: datetime | None = None
+    twofa: dict | None = None
+
+
+class CodeIn(BaseModel):
+    challenge: str = Field(min_length=10, max_length=64)
+    code: str = Field(pattern=r"^\s*\d{6}\s*$")
+
+
+class ChallengeIn(BaseModel):
+    challenge: str = Field(min_length=10, max_length=64)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class TwoFAToggle(BaseModel):
+    enabled: bool
+    password: str = Field(max_length=128)
+
+
 class TeamIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
@@ -44,6 +73,7 @@ class UserOut(ORMModel):
     language: str
     last_login_at: datetime | None
     created_at: datetime
+    twofa_enabled: bool = False
 
 
 class UserDetail(UserOut):
@@ -61,6 +91,8 @@ class MeUpdate(BaseModel):
 class MeOut(BaseModel):
     user: UserOut
     permissions: dict[str, list[str]]
+    session_id: str | None = None
+    security_warning: str | None = None  # e.g. "link_telegram": the 2FA policy needs it
 
 
 class UserCreate(BaseModel):

@@ -27,11 +27,14 @@ def _encode(payload: dict) -> str:
     return jwt.encode(payload, s.jwt_secret, algorithm=s.jwt_algorithm)
 
 
-def create_access_token(user_id: int) -> tuple[str, datetime]:
+def create_access_token(user_id: int, sid: str | None = None) -> tuple[str, datetime]:
     s = get_settings()
     now = utcnow()
     exp = now + timedelta(minutes=s.access_token_ttl_minutes)
-    token = _encode({"sub": str(user_id), "type": "access", "iat": now, "exp": exp})
+    payload = {"sub": str(user_id), "type": "access", "iat": now, "exp": exp}
+    if sid:
+        payload["sid"] = sid  # the device session: ending it ends this token at once
+    token = _encode(payload)
     return token, exp
 
 
