@@ -13,6 +13,8 @@ import LeadDetailPage from "./pages/LeadDetail";
 import LeadsPage from "./pages/Leads";
 import LoginPage from "./pages/Login";
 import PaymentsPage from "./pages/Payments";
+import AnalyticsPage from "./pages/Analytics";
+import ChatsPage from "./pages/Chats";
 import ReportsPage from "./pages/Reports";
 import RolesPage from "./pages/Roles";
 import SettingsPage from "./pages/Settings";
@@ -20,10 +22,10 @@ import SupportPage, { SupportDetailPage } from "./pages/Support";
 import TasksPage from "./pages/Tasks";
 import TeamPage from "./pages/Team";
 
-function Guard({ perm, children }: { perm: string; children: ReactNode }) {
+function Guard({ perm, children }: { perm: string | string[]; children: ReactNode }) {
   const { can } = useAuth();
   const { t } = useI18n();
-  if (!can(perm)) return <Empty>{t("access.noSection")}</Empty>;
+  if (!(Array.isArray(perm) ? perm.some(can) : can(perm))) return <Empty>{t("access.noSection")}</Empty>;
   return <>{children}</>;
 }
 
@@ -56,6 +58,8 @@ export default function App() {
         <Route path="support" element={<Guard perm="support.view"><SupportPage /></Guard>} />
         <Route path="support/:id" element={<Guard perm="support.view"><SupportDetailPage /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><ReportsPage /></Guard>} />
+        <Route path="analytics" element={<Guard perm="reports.view"><AnalyticsPage /></Guard>} />
+        <Route path="chats" element={<Guard perm={["support.view", "leads.view"]}><ChatsPage /></Guard>} />
         <Route path="team" element={<Guard perm="users.view"><TeamPage /></Guard>} />
         <Route path="roles" element={<Guard perm="roles.manage"><RolesPage /></Guard>} />
         <Route path="settings" element={<Guard perm="tariffs.manage"><SettingsPage /></Guard>} />

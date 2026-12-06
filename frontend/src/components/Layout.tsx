@@ -8,7 +8,7 @@ import { LangSwitch, useI18n } from "../i18n";
 import type { Notification, Page } from "../types";
 import { Icon } from "./ui";
 
-type NavItem = { to: string; label: string; icon: string; perm?: string; badge?: number };
+type NavItem = { to: string; label: string; icon: string; perm?: string | string[]; badge?: number };
 
 export function Layout() {
   const { me, can, logout } = useAuth();
@@ -51,11 +51,13 @@ export function Layout() {
         { to: "/leads", label: t("nav.leads"), icon: "funnel", perm: "leads.view" },
         { to: "/tasks", label: t("nav.tasks"), icon: "check", perm: "tasks.view" },
         { to: "/support", label: t("nav.support"), icon: "lifebuoy", perm: "support.view", badge: support.data?.active },
+        { to: "/chats", label: t("nav.chats"), icon: "chat", perm: ["support.view", "leads.view"] },
       ],
     },
     {
       title: t("nav.group.admin"),
       items: [
+        { to: "/analytics", label: t("nav.analytics"), icon: "trend", perm: "reports.view" },
         { to: "/reports", label: t("nav.reports"), icon: "chart", perm: "reports.view" },
         { to: "/team", label: t("nav.team"), icon: "users", perm: "users.view" },
         { to: "/roles", label: t("nav.roles"), icon: "shield", perm: "roles.manage" },
@@ -72,7 +74,7 @@ export function Layout() {
           <img src="/logo-full-light.png" alt="CORA" />
         </div>
         {groups.map((g) => {
-          const items = g.items.filter((i) => !i.perm || can(i.perm));
+          const items = g.items.filter((i) => !i.perm || (Array.isArray(i.perm) ? i.perm.some(can) : can(i.perm)));
           if (!items.length) return null;
           return (
             <div className="nav-group" key={g.title}>

@@ -37,6 +37,7 @@ class Lead(IdMixin, TimestampMixin, Base):
         Index("ix_leads_title_trgm", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}),
         Index("ix_leads_phone_trgm", "phone", postgresql_using="gin", postgresql_ops={"phone": "gin_trgm_ops"}),
         Index("ix_leads_board", "pipeline_id", "stage_id"),
+        Index("ix_leads_external", "external_source", "external_id"),
         UniqueConstraint("external_source", "external_id", name="uq_leads_external"),
     )
 

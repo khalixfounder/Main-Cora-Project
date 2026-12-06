@@ -161,7 +161,7 @@ type Picked = { f: File; kind: "auto" | "document"; preview: string | null };
  * With `sendPath`, staff write to the customer through the bot: text, photos and videos,
  * files, voice messages recorded right here, and map pins.
  */
-export function ChatCard({ path, title, sendPath }: { path: string; title?: string; sendPath?: string }) {
+export function ChatCard({ path, title, sendPath, bare }: { path: string; title?: string; sendPath?: string; bare?: boolean }) {
   const { t } = useI18n();
   const toast = useToast();
   const { data, reload } = useApi<BotMessage[]>(path);
@@ -203,6 +203,15 @@ export function ChatCard({ path, title, sendPath }: { path: string; title?: stri
     const el = box.current;
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 400) el.scrollTop = el.scrollHeight;
   };
+
+  // The box shrinks when the page around it settles (a header loads above it): stay at the newest line.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(stick);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!rec) return;
@@ -303,16 +312,19 @@ export function ChatCard({ path, title, sendPath }: { path: string; title?: stri
     choose(e.dataTransfer.files[0], "auto");
   };
 
-  if (!data || (data.length === 0 && !sendPath)) return null;
+  if (!data) return bare ? <div className="chat-loading"><span className="spinner" /></div> : null;
+  if (data.length === 0 && !sendPath) return null;
   const mmss = rec ? `${Math.floor(rec.secs / 60)}:${String(rec.secs % 60).padStart(2, "0")}` : "";
 
   return (
-    <div className="card chat-card">
-      <div className="card-head">
-        <div className="integration-icon sm"><Icon name="send" size={16} /></div>
-        <h2 className="grow">{title ?? t("chat.title")}</h2>
-        <span className="pill">{data.length}</span>
-      </div>
+    <div className={bare ? "chat-card bare" : "card chat-card"}>
+      {!bare && (
+        <div className="card-head">
+          <div className="integration-icon sm"><Icon name="send" size={16} /></div>
+          <h2 className="grow">{title ?? t("chat.title")}</h2>
+          <span className="pill">{data.length}</span>
+        </div>
+      )}
       {(data.length > 0 || pending.length > 0) && (
         <div className="chat" ref={box} onLoadCapture={stick}>
           {data.map((m) => {
@@ -321,7 +333,7 @@ export function ChatCard({ path, title, sendPath }: { path: string; title?: stri
             const hidden = p.tag === "file" && !m.file; // "[file] name" with no file yet: the chip already says it
             return (
               <div key={m.id} className={`bubble ${p.who}${p.tag && (m.file || p.tag === "location") ? " media" : ""}`}>
-                <div className="who">{p.who === "client" ? t("chat.client") : p.who === "staff" ? t("chat.staff") : "Cora AI"}</div>
+                <div className="who">{p.who === "client" ? t("chat.client") : p.who === "staff" ? (m.author ? `${t("chat.staff")} · ${m.author}` : t("chat.staff")) : "Cora AI"}</div>
                 {p.tag && <Attachment tag={p.tag} file={m.file} body={p.body} />}
                 {caption && !hidden && <div className="text">{caption}</div>}
                 <div className="at">{fmtDateTime(m.sent_at)}</div>

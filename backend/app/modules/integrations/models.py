@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,7 +24,10 @@ class BotMessage(IdMixin, Base):
     """One line of a bot conversation (customer, bot or operator), shown on the lead and the support ticket."""
 
     __tablename__ = "bot_messages"
-    __table_args__ = (UniqueConstraint("conversation_id", "digest", name="uq_bot_messages_digest"),)
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "digest", name="uq_bot_messages_digest"),
+        Index("ix_bot_messages_conv_sent", "conversation_id", "sent_at"),
+    )
 
     conversation_id: Mapped[str] = mapped_column(String(64), index=True)
     role: Mapped[str] = mapped_column(String(16))
@@ -32,6 +35,7 @@ class BotMessage(IdMixin, Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     digest: Mapped[str] = mapped_column(String(32))
     file_key: Mapped[str | None] = mapped_column(String(32))  # a photo, voice, file... (BotFile.key)
+    author: Mapped[str | None] = mapped_column(String(120))  # the person who wrote an operator line
 
 
 class BotFile(IdMixin, Base):

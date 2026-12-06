@@ -180,7 +180,28 @@ export type BotInfo = {
 };
 
 export type BotFile = { url: string; kind: string; name: string | null; mime: string; size: number };
-export type BotMessage = { id: number; role: string; text: string; sent_at: string; file?: BotFile | null };
+export type BotMessage = { id: number; role: string; text: string; sent_at: string; author?: string | null; file?: BotFile | null };
+
+export type ChatItem = {
+  conversation_id: string;
+  name: string;
+  phone: string | null;
+  channel: string | null;
+  language: string | null;
+  last_text: string;
+  last_role: string;
+  last_at: string;
+  last_file: boolean;
+  first_at: string;
+  count: number;
+  media: number;
+  responsible_id: number | null;
+  ticket: { id: number; status: TicketStatus; problem: string | null } | null;
+  lead: { id: number; status: string; stage: string | null } | null;
+  rating: number | null;
+  staff: string[];
+  can_write?: boolean;
+};
 
 export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
 

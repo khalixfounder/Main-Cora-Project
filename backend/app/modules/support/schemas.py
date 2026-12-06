@@ -47,6 +47,7 @@ class MessageOut(BaseModel):
     role: str
     text: str
     sent_at: datetime
+    author: str | None = None
     file: FileOut | None = None
 
 

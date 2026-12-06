@@ -149,10 +149,12 @@ async def _store_messages(session: AsyncSession, conversation_id: str, messages:
         sent_at = _epoch(m.get("ts")) or utcnow()
         digest = hashlib.sha1(f"{role}|{m.get('ts')}|{text}".encode()).hexdigest()[:32]
         file_key = valid_key(m.get("file"))
+        author = _clip(m.get("author"), 120)
         stmt = insert(BotMessage).values(conversation_id=conversation_id, role=role, text=text, sent_at=sent_at,
-                                         digest=digest, file_key=file_key)
-        if file_key:  # the same line may have come earlier without its file (in a full transcript)
-            stmt = stmt.on_conflict_do_update(constraint="uq_bot_messages_digest", set_={"file_key": file_key})
+                                         digest=digest, file_key=file_key, author=author)
+        extra = {k: v for k, v in (("file_key", file_key), ("author", author)) if v}
+        if extra:  # the same line may have come earlier without them (in a full transcript)
+            stmt = stmt.on_conflict_do_update(constraint="uq_bot_messages_digest", set_=extra)
         else:
             stmt = stmt.on_conflict_do_nothing(constraint="uq_bot_messages_digest")
         await session.execute(stmt)

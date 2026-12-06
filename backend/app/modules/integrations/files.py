@@ -153,7 +153,7 @@ async def messages_out(session: AsyncSession, rows: list) -> list[dict]:
     if keys:
         found = {f.key: f for f in await session.scalars(select(BotFile).where(BotFile.key.in_(keys)))}
     return [
-        {"id": m.id, "role": m.role, "text": m.text, "sent_at": m.sent_at,
+        {"id": m.id, "role": m.role, "text": m.text, "sent_at": m.sent_at, "author": m.author,
          "file": info(found[m.file_key]) if m.file_key in found else None}
         for m in rows
     ]
