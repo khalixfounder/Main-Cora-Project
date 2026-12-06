@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session, utcnow
@@ -71,7 +71,16 @@ async def update_tariff(
 # ---------------------------------------------------------------- customers
 
 
-def _customer_filters(stmt, *, status, subscription_status, region, product, attached_user_id, q, archived):
+def _customer_filters(stmt, *, status, subscription_status, region, product, attached_user_id, q, archived,
+                      due_from=None, due_to=None, installed_from=None, installed_to=None):
+    if due_from:
+        stmt = stmt.where(Customer.next_payment_at >= due_from)
+    if due_to:
+        stmt = stmt.where(Customer.next_payment_at < due_to)
+    if installed_from:
+        stmt = stmt.where(Customer.installed_at >= installed_from)
+    if installed_to:
+        stmt = stmt.where(Customer.installed_at < installed_to)
     if status:
         stmt = stmt.where(Customer.status == status)
     if subscription_status:
@@ -111,6 +120,10 @@ async def list_customers(
     attached_user_id: int | None = None,
     q: str | None = None,
     archived: bool = False,
+    due_from: datetime | None = None,
+    due_to: datetime | None = None,
+    installed_from: datetime | None = None,
+    installed_to: datetime | None = None,
     sort: str = Query("created_desc", pattern="^(created_desc|name|next_payment)$"),
     page: Pagination = Depends(),
     principal: Principal = Depends(require("customers.view")),
@@ -121,7 +134,8 @@ async def list_customers(
     )
     stmt = _customer_filters(
         stmt, status=status, subscription_status=subscription_status, region=region, product=product,
-        attached_user_id=attached_user_id, q=q, archived=archived,
+        attached_user_id=attached_user_id, q=q, archived=archived, due_from=due_from, due_to=due_to,
+        installed_from=installed_from, installed_to=installed_to,
     ).order_by(SORTS[sort], Customer.id.desc())
     return await paginate(session, stmt, page, s.CustomerOut)
 
@@ -273,6 +287,32 @@ async def _set_archived(session, principal, customer_id: int, archived: bool) ->
     return customer
 
 
+@customers_router.post("/{customer_id}/block", response_model=s.CustomerOut)
+async def block_customer(
+    customer_id: int,
+    data: s.BlockIn,
+    principal: Principal = Depends(require("customers.edit")),
+    session: AsyncSession = Depends(get_session),
+):
+    customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit", lock=True)
+    await service.set_blocked(session, principal, customer, True, data.reason)
+    await session.commit()
+    return customer
+
+
+@customers_router.post("/{customer_id}/unblock", response_model=s.CustomerOut)
+async def unblock_customer(
+    customer_id: int,
+    data: s.BlockIn,
+    principal: Principal = Depends(require("customers.edit")),
+    session: AsyncSession = Depends(get_session),
+):
+    customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit", lock=True)
+    await service.set_blocked(session, principal, customer, False, data.reason)
+    await session.commit()
+    return customer
+
+
 @customers_router.post("/{customer_id}/archive", response_model=s.CustomerOut)
 async def archive_customer(
     customer_id: int,
@@ -356,7 +396,7 @@ async def list_payments(
     session: AsyncSession = Depends(get_session),
 ):
     stmt = (
-        select(Payment)
+        select(Payment, Customer.business_name)
         .join(Customer, Customer.id == Payment.customer_id)
         .where(scope_filter(principal, "payments.view", Customer.attached_user_id, Customer.region))
         .order_by(Payment.id.desc())
@@ -371,7 +411,10 @@ async def list_payments(
         stmt = stmt.where(Payment.paid_at >= paid_from)
     if paid_to:
         stmt = stmt.where(Payment.paid_at < paid_to)
-    return await paginate(session, stmt, page, s.PaymentOut)
+    total = await session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
+    rows = (await session.execute(stmt.limit(page.limit).offset(page.offset))).all()
+    items = [s.PaymentOut.model_validate(p).model_copy(update={"customer_name": name}) for p, name in rows]
+    return {"items": items, "total": total or 0, "limit": page.limit, "offset": page.offset}
 
 
 async def _get_payment(session: AsyncSession, payment_id: int) -> Payment:

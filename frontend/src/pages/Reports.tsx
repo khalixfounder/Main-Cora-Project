@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { useAuth } from "../auth";
+import { ErrorBox, Spinner } from "../components/ui";
+import { fmtMoneyMap, SOURCES, SUB_STATUS } from "../format";
+import { useApi } from "../hooks";
+import type { SubStatus } from "../types";
+
+type SubReport = {
+  month: string;
+  revenue: Record<string, string>;
+  payments_count: number;
+  mrr: Record<string, string>;
+  expected_payments: Record<string, string>;
+  overdue_amount: Record<string, string>;
+  customers_by_status: Record<string, number>;
+  new_customers: number;
+  churned_customers: number;
+};
+
+type LeadReport = {
+  total: number;
+  by_status: Record<string, number>;
+  by_source: Record<string, number>;
+  by_region: Record<string, number>;
+  conversion_rate: number;
+  by_responsible: { user_id: number; total: number; won: number }[];
+};
+
+function currentMonth(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function Bars({ data, labels }: { data: Record<string, number>; labels?: Record<string, string> }) {
+  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...entries.map(([, v]) => v));
+  if (!entries.length) return <div className="muted">Ma'lumot yo'q</div>;
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {entries.map(([k, v]) => (
+        <div key={k}>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span>{labels?.[k] ?? (k || "Ko'rsatilmagan")}</span>
+            <b className="mono">{v}</b>
+          </div>
+          <div style={{ height: 6, background: "var(--bg)", borderRadius: 6, marginTop: 4 }}>
+            <div style={{ width: `${(v / max) * 100}%`, height: "100%", background: "var(--accent)", borderRadius: 6 }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function ReportsPage() {
+  const { userName } = useAuth();
+  const [month, setMonth] = useState(currentMonth());
+  const subs = useApi<SubReport>("/reports/subscriptions", { month });
+  const [from, to] = (() => {
+    const [y, m] = month.split("-").map(Number);
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+    return [`${month}-01T00:00:00+05:00`, `${next}-01T00:00:00+05:00`];
+  })();
+  const leads = useApi<LeadReport>("/reports/leads", { date_from: from, date_to: to });
+  const subLabels = Object.fromEntries(Object.entries(SUB_STATUS).map(([k, v]) => [k, v.label]));
+
+  return (
+    <>
+      <div className="page-head">
+        <div className="grow">
+          <h1>Hisobotlar</h1>
+          <div className="sub">Oylik obuna va sotuv ko'rsatkichlari</div>
+        </div>
+        <input className="input" type="month" style={{ width: "auto" }} value={month} onChange={(e) => setMonth(e.target.value || currentMonth())} />
+      </div>
+      {subs.error && <ErrorBox error={subs.error} />}
+      {!subs.data ? <Spinner /> : (
+        <>
+          <div className="grid grid-4" style={{ marginBottom: 16 }}>
+            <div className="card stat"><div className="label">Tushum</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.revenue)}</div><div className="hint">{subs.data.payments_count} ta to'lov</div></div>
+            <div className="card stat"><div className="label">MRR (hozir)</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.mrr)}</div></div>
+            <div className="card stat"><div className="label">Kutilayotgan to'lovlar</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.expected_payments)}</div><div className="hint">Shu oyda muddati keladiganlar</div></div>
+            <div className="card stat"><div className="label">Qarz (hozir)</div><div className="value" style={{ fontSize: 20, color: "var(--danger)" }}>{fmtMoneyMap(subs.data.overdue_amount)}</div></div>
+          </div>
+          <div className="grid grid-3" style={{ marginBottom: 16 }}>
+            <div className="card stat"><div className="label">Yangi ustanovkalar</div><div className="value">{subs.data.new_customers}</div></div>
+            <div className="card stat"><div className="label">Bloklangan (churn)</div><div className="value">{subs.data.churned_customers}</div></div>
+            <div className="card card-pad">
+              <h3 style={{ marginBottom: 10 }}>Obuna holatlari</h3>
+              <Bars data={subs.data.customers_by_status as Record<SubStatus, number>} labels={subLabels} />
+            </div>
+          </div>
+        </>
+      )}
+      {leads.data && (
+        <div className="grid grid-3">
+          <div className="card card-pad">
+            <h3 style={{ marginBottom: 6 }}>Lidlar: {leads.data.total}</h3>
+            <div className="muted" style={{ marginBottom: 12 }}>Konversiya: <b>{(leads.data.conversion_rate * 100).toFixed(1)}%</b></div>
+            <Bars data={leads.data.by_source} labels={SOURCES} />
+          </div>
+          <div className="card card-pad">
+            <h3 style={{ marginBottom: 12 }}>Viloyatlar bo'yicha</h3>
+            <Bars data={leads.data.by_region} />
+          </div>
+          <div className="card card-pad">
+            <h3 style={{ marginBottom: 12 }}>Xodimlar bo'yicha (lid / sotuv)</h3>
+            <table className="table">
+              <tbody>
+                {leads.data.by_responsible.map((r) => (
+                  <tr key={r.user_id}><td>{userName(r.user_id)}</td><td className="right mono">{r.total}</td><td className="right mono" style={{ color: "var(--success)" }}>{r.won}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

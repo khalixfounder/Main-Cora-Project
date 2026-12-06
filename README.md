@@ -7,24 +7,31 @@ Texnik topshiriq: [docs/Cora_Hub_TZ_v2.0.md](docs/Cora_Hub_TZ_v2.0.md).
 
 | Bosqich | Holat |
 |---|---|
-| F1. Yadro + CRM + Mijozlar admini | Backend tayyor (API + testlar). Web interfeys keyingi qadam |
+| F1. Yadro + CRM + Mijozlar admini | Tayyor: backend (API + testlar) va web admin panel (Task Flow) |
 | F2–F7 | Boshlanmagan |
 
-### F1 backendda bor narsalar
+### Admin panel (Task Flow)
 
-- **M1 Yadro:** email/telefon + parol bilan kirish, JWT (24 soat) + refresh (30 kun, bir martalik),
-  dinamik rollar (`modul.amal` + scope `own | team | region | all`), Superadmin UI orqali rol yaratadi,
-  huquqsiz so'rov 403 qaytaradi va auditga tushadi, har bir yozuv amali audit jurnalida (oldingi/yangi qiymat),
-  global qidiruv (pg_trgm indekslari bilan).
-- **M2 CRM:** lidlar, bir nechta voronka va sozlanadigan bosqichlar, Kanban ko'rinishi, ommaviy amallar,
-  majburiy mas'ul, append-only timeline, izohlar, vazifalar (takrorlanuvchi ham), lid → mijoz bir tugmada,
-  yangi lid haqida mas'ulga darhol bildirishnoma.
-- **M3 Mijozlar admini:** mijoz kartochkasi, tariflar jadvali, tekin sinov muddati (sozlamadan),
-  to'lov kiritish va tasdiqlash (manual / Bito Pay / ATMOS havolasi), obuna davrlari tarixi,
-  to'lovni bekor qilish (sana qayta hisoblanadi), muddati o'tganlarni avtomatik belgilash,
-  3 kun oldin eslatma, qarzdorlar ro'yxati va CSV eksport, oylik hisobot (MRR, tushum, kutilayotgan to'lov, churn).
-- **M11 asosi:** tizim sozlamalari (sinov muddati, eslatma kunlari, viloyatlar, mahsulotlar, manbalar, amoCRM rejimi).
-- **Eksport:** lidlar, mijozlar, to'lovlar, vazifalar CSV (Excel ochadi).
+- **Bosh sahifa:** jami ustanovkalar, sinovdagilar, faol obunalar, muddati o'tganlar; bu oy tushum va MRR;
+  sinovi 3 kunda tugaydiganlar, obunasi 7 kunda tugaydiganlar, qarzdorlar ro'yxati.
+- **Ustanovkalar:** har bir yangi o'rnatishni kiritish (biznes, egasi, telefon, viloyat, mahsulot, ustanovka sanasi,
+  qurilma va filiallar soni, o'rnatgan va mas'ul xodim). Ustanovka sanasidan **14 kunlik tekin sinov** avtomatik boshlanadi.
+- **Obuna nazorati:** sinovdan keyin **1, 3, 6, 9 yoki 12 oylik** obuna to'lovi qabul qilinadi; summa tarifdan olinadi,
+  yangi muddat oldindan ko'rsatiladi, qolgan kunlar yo'qolmaydi. Obuna davrlari va to'lovlar tarixi, to'lovni bekor qilish,
+  bloklash / blokdan chiqarish, arxiv.
+- **Avtomatika:** muddati o'tganlar har daqiqada "Muddati o'tgan" bo'ladi, mas'ul va rahbarga bildirishnoma;
+  muddatga 3 kun qolganda eslatma.
+- **Qarzdorlar** (filtr, Excel/CSV), **To'lovlar** (tasdiqlash), **Lidlar** (Kanban, sudrab o'tkazish, izoh, lid → ustanovka),
+  **Vazifalar**, **Hisobotlar**, **Xodimlar**, **Rollar va huquqlar**, **Sozlamalar** (tarif narxlari, sinov muddati, ro'yxatlar,
+  voronkalar), **Audit jurnali**, global qidiruv (Ctrl+K), bildirishnomalar.
+
+### Backend (F1)
+
+- **M1 Yadro:** email/telefon + parol, JWT (24 soat) + refresh (30 kun, bir martalik), dinamik rollar
+  (`modul.amal` + scope `own | team | region | all`), huquqsiz so'rov 403 va auditda, har bir yozuv auditda, global qidiruv.
+- **M2 CRM:** lidlar, voronkalar, Kanban, ommaviy amallar, majburiy mas'ul, timeline, vazifalar, lid → mijoz.
+- **M3 Mijozlar admini:** ustanovka, tariflar, sinov, to'lovlar, obuna davrlari, qarzdorlar, oylik hisobot.
+- **M11 asosi:** sozlamalar; CSV eksport.
 
 ## Ishga tushirish
 
@@ -35,8 +42,18 @@ cp .env.example .env          # SUPERADMIN_* va JWT_SECRET ni o'zgartiring
 docker-compose up -d --build
 ```
 
+- Admin panel: http://localhost:3000
 - API: http://localhost:8000/api/v1
 - Swagger hujjatlari: http://localhost:8000/docs
+
+Birinchi kirish: `.env` dagi `SUPERADMIN_EMAIL` va `SUPERADMIN_PASSWORD`.
+Keyin **Sozlamalar → Tariflar va narxlar** bo'limida 1/3/6/9/12 oylik narxlarni kiriting.
+
+### Frontendni dev rejimida ishlatish
+
+```bash
+cd frontend && npm install && npm run dev   # http://localhost:3000, /api backendga proksi
+```
 
 Backend ishga tushganda migratsiyalarni qo'llaydi va boshlang'ich ma'lumotni yaratadi
 (huquqlar katalogi, standart rollar, "Sotuv" voronkasi, `.env` dagi superadmin).
@@ -70,6 +87,10 @@ backend/
       notifications/, search/, reports/, export/
   alembic/       migratsiyalar
   tests/
+frontend/        React + Vite + TypeScript admin panel (Task Flow)
+  src/pages/     sahifalar
+  src/components/ layout, ustanovka shakli, to'lov oynasi, vazifalar
+  public/        logo
 ```
 
 Arxitektura: FastAPI modulli monolit, PostgreSQL (+ pg_trgm, pgvector F6 uchun), Redis (F2 dan Celery uchun).

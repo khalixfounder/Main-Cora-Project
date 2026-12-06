@@ -169,3 +169,61 @@ async def test_full_export(client, admin):
     r = await client.get("/export/leads.csv", headers=h)
     assert r.status_code == 200
     assert "Eksport lid" in r.text
+
+
+async def test_default_tariffs_seeded(client, admin):
+    _, h = admin
+    months = [t["months"] for t in (await client.get("/tariffs", headers=h)).json()]
+    assert months == [1, 3, 6, 9, 12]
+
+
+async def test_installation_trial_runs_from_install_day(client, admin):
+    _, h = admin
+    installed = (datetime.now(timezone.utc) - timedelta(days=20)).isoformat()
+    c = (await client.post(
+        "/customers",
+        json={"business_name": "Eski ustanovka", "installed_at": installed, "devices_count": 2},
+        headers=h,
+    )).json()
+    # 14-day trial from 20 days ago is already over.
+    assert c["subscription_status"] == "overdue"
+    assert (_dt(c["next_payment_at"]) - _dt(c["installed_at"])).days == 14
+    assert c["installed_by_id"] == 1
+
+
+async def test_nine_month_payment_after_trial(client, admin):
+    _, h = admin
+    nine = next(t for t in (await client.get("/tariffs", headers=h)).json() if t["months"] == 9)
+    c = (await client.post("/customers", json={"business_name": "G"}, headers=h)).json()
+    await client.post(
+        f"/customers/{c['id']}/payments",
+        json={"amount": "2700000", "tariff_id": nine["id"], "confirm": True}, headers=h,
+    )
+    c2 = (await client.get(f"/customers/{c['id']}", headers=h)).json()
+    assert c2["tariff_id"] == nine["id"]
+    assert (_dt(c2["next_payment_at"]) - _dt(c["next_payment_at"])).days in range(272, 277)
+
+
+async def test_block_and_unblock(client, admin):
+    _, h = admin
+    c = (await client.post("/customers", json={"business_name": "H"}, headers=h)).json()
+    r = (await client.post(f"/customers/{c['id']}/block", json={"reason": "To'lamadi"}, headers=h)).json()
+    assert r["status"] == "blocked" and r["subscription_status"] == "blocked"
+    r = (await client.post(f"/customers/{c['id']}/unblock", json={}, headers=h)).json()
+    assert r["status"] == "active" and r["subscription_status"] == "trial"
+    assert r["blocked_at"] is None
+
+
+async def test_dashboard(client, admin):
+    _, h = admin
+    c = (await client.post("/customers", json={"business_name": "I"}, headers=h)).json()
+    async with SessionLocal() as s:
+        await s.execute(update(Customer).where(Customer.id == c["id"])
+                        .values(next_payment_at=datetime.now(timezone.utc) + timedelta(days=1)))
+        await s.commit()
+    d = (await client.get("/reports/dashboard", headers=h)).json()
+    assert d["total"] == 1
+    assert d["installed_this_month"] == 1
+    assert d["trial_ending"]["total"] == 1
+    assert d["trial_ending"]["items"][0]["business_name"] == "I"
+    assert "mrr" in d and "revenue_this_month" in d

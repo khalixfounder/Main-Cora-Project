@@ -50,6 +50,12 @@ class Customer(IdMixin, TimestampMixin, Base):
     product: Mapped[str | None] = mapped_column(String(32))
     tariff_id: Mapped[int | None] = mapped_column(ForeignKey("tariffs.id", ondelete="SET NULL"))
 
+    # Installation of Bito ERP / POS at this business ("ustanovka").
+    installed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    installed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    devices_count: Mapped[int | None] = mapped_column(Integer)
+    branches_count: Mapped[int | None] = mapped_column(Integer)
+
     attached_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     # M4 partners module comes later; kept as a plain id until then.
     attached_partner_id: Mapped[int | None] = mapped_column(BigInteger)

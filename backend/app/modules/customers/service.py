@@ -55,6 +55,12 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
 
     next_payment_at = data.pop("next_payment_at", None)
     sub_status = data.pop("subscription_status", None)
+    # The free trial runs from the installation day.
+    data["installed_at"] = data.get("installed_at") or now
+    data["installed_by_id"] = data.get("installed_by_id") or principal.id
+    if data["installed_by_id"] != principal.id:
+        await ensure_user(session, data["installed_by_id"])
+    trial_start = data["installed_at"]
     customer = Customer(
         **{**data, "attached_user_id": attached_user_id, "created_by_id": principal.id},
         created_at=now,
@@ -72,11 +78,12 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
         days = (tariff.trial_days if tariff and tariff.is_trial and tariff.trial_days else None) or int(
             await get_value(session, "trial_days")
         )
-        customer.subscription_status = "trial"
-        customer.next_payment_at = now + timedelta(days=days)
+        customer.next_payment_at = trial_start + timedelta(days=days)
+        # An installation entered late may already be past its trial.
+        customer.subscription_status = "trial" if customer.next_payment_at > now else "overdue"
         trial = Subscription(
             tariff_id=tariff.id if tariff else None,
-            starts_at=now,
+            starts_at=trial_start,
             ends_at=customer.next_payment_at,
             months=0,
             amount=0,
@@ -108,6 +115,29 @@ def apply_status_side_effects(customer: Customer, now: datetime) -> None:
         customer.blocked_at = now
     elif not blocked:
         customer.blocked_at = None
+
+
+async def set_blocked(session: AsyncSession, principal: Principal, customer: Customer, blocked: bool,
+                      reason: str | None) -> None:
+    now = utcnow()
+    before = snapshot(customer)
+    if blocked:
+        customer.status = "blocked"
+        customer.subscription_status = "blocked"
+    else:
+        customer.status = "active"
+        has_paid = await session.scalar(
+            select(func.count()).select_from(Subscription).where(
+                Subscription.customer_id == customer.id, Subscription.is_trial.is_(False)
+            )
+        )
+        if customer.next_payment_at is None or customer.next_payment_at < now:
+            customer.subscription_status = "overdue"
+        else:
+            customer.subscription_status = "active" if has_paid else "trial"
+    apply_status_side_effects(customer, now)
+    record(session, actor_id=principal.id, action="customer.block" if blocked else "customer.unblock",
+           entity=customer, before=before, after=snapshot(customer), meta={"reason": reason} if reason else None)
 
 
 async def confirm_payment(session: AsyncSession, principal: Principal, payment: Payment) -> Subscription:

@@ -1,0 +1,163 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { PAYMENT_STATUS, SUB_STATUS } from "../format";
+import type { SubStatus } from "../types";
+
+/* ---------------------------------------------------------------- icons */
+
+const PATHS: Record<string, string> = {
+  home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z",
+  store: "M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6",
+  card: "M2 6h20v12H2zM2 10h20M6 15h4",
+  alert: "M12 3 2 20h20L12 3zM12 10v4M12 17h.01",
+  funnel: "M3 4h18l-7 8v6l-4 2v-8z",
+  check: "M4 12l5 5L20 6",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  users: "M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 19v-1a4 4 0 0 0-3-3.9M16 2.1a4 4 0 0 1 0 7.8",
+  shield: "M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z",
+  gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  bell: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
+  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
+  plus: "M12 5v14M5 12h14",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
+  clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2",
+};
+
+export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PATHS[name] ?? ""} />
+    </svg>
+  );
+}
+
+/* --------------------------------------------------------------- badges */
+
+export function Badge({ tone = "muted", children, plain }: { tone?: string; children: ReactNode; plain?: boolean }) {
+  return <span className={`badge ${tone}${plain ? " plain" : ""}`}>{children}</span>;
+}
+
+export function SubBadge({ status }: { status: SubStatus }) {
+  const s = SUB_STATUS[status] ?? { label: status, tone: "muted" };
+  return <Badge tone={s.tone}>{s.label}</Badge>;
+}
+
+export function PaymentBadge({ status }: { status: string }) {
+  const s = PAYMENT_STATUS[status] ?? { label: status, tone: "muted" };
+  return <Badge tone={s.tone}>{s.label}</Badge>;
+}
+
+/* --------------------------------------------------------------- basics */
+
+export const Spinner = () => <div className="spinner" />;
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>;
+}
+
+export function ErrorBox({ error }: { error: unknown }) {
+  if (!error) return null;
+  const msg = error instanceof Error ? error.message : String(error);
+  return <div className="error-box">{msg}</div>;
+}
+
+export function Field({ label, required, hint, children, full }: {
+  label: string; required?: boolean; hint?: string; children: ReactNode; full?: boolean;
+}) {
+  return (
+    <label className={`field${full ? " full" : ""}`}>
+      <span>{label}{required && <span className="req"> *</span>}</span>
+      {children}
+      {hint && <span className="hint">{hint}</span>}
+    </label>
+  );
+}
+
+export function Modal({ title, onClose, children, footer, wide }: {
+  title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal${wide ? " wide" : ""}`} role="dialog" aria-modal="true">
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="x" onClick={onClose} aria-label="Yopish">×</button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Pager({ total, limit, offset, onChange }: {
+  total: number; limit: number; offset: number; onChange: (offset: number) => void;
+}) {
+  if (total <= limit) return null;
+  const page = Math.floor(offset / limit) + 1;
+  const pages = Math.ceil(total / limit);
+  return (
+    <div className="pager">
+      <span>{offset + 1}–{Math.min(offset + limit, total)} / {total}</span>
+      <button className="btn sm" disabled={page <= 1} onClick={() => onChange(offset - limit)}>‹</button>
+      <span>{page} / {pages}</span>
+      <button className="btn sm" disabled={page >= pages} onClick={() => onChange(offset + limit)}>›</button>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- toasts */
+
+type Toast = { id: number; text: string; error?: boolean };
+const ToastContext = createContext<(text: string, error?: boolean) => void>(() => undefined);
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<Toast[]>([]);
+  const push = useCallback((text: string, error?: boolean) => {
+    const id = Date.now() + Math.random();
+    setItems((xs) => [...xs, { id, text, error }]);
+    setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), error ? 6000 : 3500);
+  }, []);
+  return (
+    <ToastContext.Provider value={push}>
+      {children}
+      <div className="toasts">
+        {items.map((t) => (
+          <div key={t.id} className={`toast${t.error ? " error" : ""}`}>{t.text}</div>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+export const useToast = () => useContext(ToastContext);
+
+/** Wrap an async action: busy flag, error toast, optional success toast. */
+export function useAction() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(
+    async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
+      setBusy(true);
+      try {
+        const r = await fn();
+        if (success) toast(success);
+        return r;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Xatolik", true);
+        return undefined;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [toast],
+  );
+  return { busy, run };
+}

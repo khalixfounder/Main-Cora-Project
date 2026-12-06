@@ -9,6 +9,7 @@ from app.core.permissions import DEFAULT_ROLES, PERMISSIONS
 from app.core.security import hash_password
 from app.modules.auth.models import Permission, Role, RolePermission, User
 from app.modules.crm.models import Pipeline, PipelineStage
+from app.modules.customers.models import Tariff
 
 DEFAULT_PIPELINE = [
     ("Yangi lid", "open", "#94a3b8"),
@@ -51,6 +52,17 @@ async def seed_pipeline(session: AsyncSession) -> None:
         session.add(PipelineStage(pipeline_id=pipeline.id, name=name, kind=kind, color=color, position=i))
 
 
+DEFAULT_TARIFF_MONTHS = (1, 3, 6, 9, 12)
+
+
+async def seed_tariffs(session: AsyncSession) -> None:
+    """Subscription periods after the free trial. Prices are set by the owner in Settings."""
+    if await session.scalar(select(func.count()).select_from(Tariff)):
+        return
+    for i, months in enumerate(DEFAULT_TARIFF_MONTHS):
+        session.add(Tariff(name=f"{months} oylik", months=months, price=0, currency="UZS", position=i))
+
+
 async def seed_superadmin(session: AsyncSession) -> str | None:
     s = get_settings()
     if not s.superadmin_password or not (s.superadmin_email or s.superadmin_phone):
@@ -79,6 +91,7 @@ async def bootstrap(session: AsyncSession) -> dict:
     await session.flush()
     await seed_roles(session)
     await seed_pipeline(session)
+    await seed_tariffs(session)
     created = await seed_superadmin(session)
     await session.commit()
     return {"superadmin_created": created}

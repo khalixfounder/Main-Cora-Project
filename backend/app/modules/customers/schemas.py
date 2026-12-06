@@ -70,6 +70,10 @@ class CustomerBase(BaseModel):
     bito_id: str | None = Field(default=None, max_length=64)
     amo_id: int | None = None
     extra: dict | None = None
+    installed_at: datetime | None = None
+    installed_by_id: int | None = None
+    devices_count: int | None = Field(default=None, ge=0, le=10000)
+    branches_count: int | None = Field(default=None, ge=0, le=10000)
 
 
 class CustomerCreate(CustomerBase):
@@ -112,6 +116,10 @@ class CustomerOut(ORMModel):
     tg_id: int | None
     bito_id: str | None
     amo_id: int | None
+    installed_at: datetime | None
+    installed_by_id: int | None
+    devices_count: int | None
+    branches_count: int | None
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
@@ -171,6 +179,10 @@ class PaymentOut(ORMModel):
     note: str | None
     created_by_id: int | None
     created_at: datetime
+
+
+class BlockIn(BaseModel):
+    reason: str | None = None
 
 
 class PaymentCancelIn(BaseModel):

@@ -1,6 +1,6 @@
 """Basic reports for F1 (M3 monthly billing, lead funnel). Full M10 comes in F7."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.dates import month_bounds
 from app.core.db import get_session, utcnow
-from app.core.deps import Principal, require
+from app.core.deps import Principal, require, scope_filter
 from app.modules.crm.models import Lead
 from app.modules.customers.models import Customer, Payment, Tariff
+from app.modules.customers.schemas import CustomerOut
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -125,3 +126,68 @@ async def leads_report(
             {"user_id": uid, "total": cnt, "won": int(won or 0)} for uid, cnt, won in by_responsible.all()
         ],
     }
+
+
+@router.get("/dashboard")
+async def dashboard(
+    principal: Principal = Depends(require("customers.view")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Home page: subscription control at a glance, limited to the caller's scope."""
+    tz = ZoneInfo(get_settings().timezone)
+    now = utcnow()
+    local = now.astimezone(tz)
+    start, end = month_bounds(local.year, local.month, tz)
+    base = and_(
+        Customer.archived_at.is_(None),
+        scope_filter(principal, "customers.view", Customer.attached_user_id, Customer.region),
+    )
+
+    by_status = dict(
+        (await session.execute(
+            select(Customer.subscription_status, func.count()).where(base).group_by(Customer.subscription_status)
+        )).all()
+    )
+
+    async def pick(*conds, order=Customer.next_payment_at.asc(), limit=10):
+        rows = (await session.scalars(select(Customer).where(base, *conds).order_by(order).limit(limit))).all()
+        total = await session.scalar(select(func.count()).select_from(Customer).where(base, *conds))
+        return {"total": total or 0, "items": [CustomerOut.model_validate(r) for r in rows]}
+
+    trial_ending = await pick(
+        Customer.subscription_status == "trial", Customer.next_payment_at < now + timedelta(days=3)
+    )
+    expiring = await pick(
+        Customer.subscription_status == "active", Customer.next_payment_at < now + timedelta(days=7)
+    )
+    overdue = await pick(Customer.subscription_status == "overdue")
+    installed_month = await session.scalar(
+        select(func.count()).select_from(Customer).where(base, Customer.installed_at >= start, Customer.installed_at < end)
+    )
+    result = {
+        "by_status": by_status,
+        "total": sum(by_status.values()),
+        "installed_this_month": installed_month or 0,
+        "trial_ending": trial_ending,
+        "expiring": expiring,
+        "overdue": overdue,
+    }
+    if principal.has("payments.view"):
+        revenue = await session.execute(
+            select(Payment.currency, func.sum(Payment.amount))
+            .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end)
+            .group_by(Payment.currency)
+        )
+        result["revenue_this_month"] = _by_currency(revenue.all())
+        result["pending_payments"] = await session.scalar(
+            select(func.count()).select_from(Payment).where(Payment.status == "pending")
+        ) or 0
+    if principal.has("reports.view"):
+        mrr = await session.execute(
+            select(Tariff.currency, func.sum(Tariff.price / Tariff.months))
+            .join(Customer, Customer.tariff_id == Tariff.id)
+            .where(Customer.archived_at.is_(None), Customer.subscription_status == "active", Tariff.months > 0)
+            .group_by(Tariff.currency)
+        )
+        result["mrr"] = _by_currency(mrr.all())
+    return result

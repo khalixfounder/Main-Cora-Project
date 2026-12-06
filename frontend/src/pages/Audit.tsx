@@ -1,0 +1,73 @@
+import { useState } from "react";
+import { useAuth } from "../auth";
+import { Empty, Pager, Spinner } from "../components/ui";
+import { fmtDateTime } from "../format";
+import { useApi } from "../hooks";
+import type { AuditRow, Page } from "../types";
+
+const LIMIT = 50;
+
+function short(v: Record<string, unknown> | null): string {
+  if (!v) return "";
+  return Object.entries(v)
+    .slice(0, 4)
+    .map(([k, x]) => `${k}: ${typeof x === "object" ? JSON.stringify(x) : String(x)}`)
+    .join(" · ");
+}
+
+export default function AuditPage() {
+  const { userName, users } = useAuth();
+  const [offset, setOffset] = useState(0);
+  const [actor, setActor] = useState("");
+  const [entity, setEntity] = useState("");
+  const { data, loading } = useApi<Page<AuditRow>>("/audit", { actor_id: actor, entity_type: entity, limit: LIMIT, offset });
+
+  return (
+    <>
+      <div className="page-head">
+        <div className="grow"><h1>Audit jurnali</h1><div className="sub">Kim, nima, qachon o'zgartirgani</div></div>
+      </div>
+      <div className="card">
+        <div className="filters">
+          <select className="input" value={actor} onChange={(e) => { setActor(e.target.value); setOffset(0); }}>
+            <option value="">Barcha xodimlar</option>
+            {users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+          </select>
+          <select className="input" value={entity} onChange={(e) => { setEntity(e.target.value); setOffset(0); }}>
+            <option value="">Barcha obyektlar</option>
+            <option value="customers">Ustanovkalar</option>
+            <option value="payments">To'lovlar</option>
+            <option value="leads">Lidlar</option>
+            <option value="users">Xodimlar</option>
+            <option value="roles">Rollar</option>
+            <option value="tariffs">Tariflar</option>
+            <option value="system_settings">Sozlamalar</option>
+          </select>
+        </div>
+        {loading && !data ? <Spinner /> : data && data.items.length ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Vaqt</th><th>Xodim</th><th>Amal</th><th>Obyekt</th><th>O'zgarish</th></tr></thead>
+              <tbody>
+                {data.items.map((r) => (
+                  <tr key={r.id}>
+                    <td className="nowrap">{fmtDateTime(r.created_at)}</td>
+                    <td>{r.actor_id ? userName(r.actor_id) : "Tizim"}</td>
+                    <td><code>{r.action}</code></td>
+                    <td className="nowrap">{r.entity_type ? `${r.entity_type} #${r.entity_id}` : "—"}</td>
+                    <td className="small" style={{ maxWidth: 420 }}>
+                      {r.before && <div className="muted">{short(r.before)}</div>}
+                      {r.after && <div>{short(r.after)}</div>}
+                      {!r.before && !r.after && Object.keys(r.meta).length > 0 && <div className="muted">{short(r.meta)}</div>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager total={data.total} limit={LIMIT} offset={offset} onChange={setOffset} />
+          </div>
+        ) : <Empty>Yozuv yo'q</Empty>}
+      </div>
+    </>
+  );
+}

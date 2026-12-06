@@ -1,0 +1,204 @@
+export type Page<T> = { items: T[]; total: number; limit: number; offset: number };
+
+export type User = {
+  id: number;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  is_active: boolean;
+  is_superadmin: boolean;
+  team_id: number | null;
+  region: string | null;
+  tg_id: number | null;
+  language: string;
+  last_login_at: string | null;
+  created_at: string;
+  role_ids?: number[];
+};
+
+export type Me = { user: User; permissions: Record<string, string[]> };
+
+export type Grant = { code: string; scope: string; conditions?: Record<string, unknown> };
+export type Role = {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  permissions: Grant[];
+  user_count: number;
+};
+export type Permission = { code: string; module: string; description: string };
+
+export type Tariff = {
+  id: number;
+  name: string;
+  product: string | null;
+  months: number;
+  price: string;
+  currency: string;
+  is_trial: boolean;
+  trial_days: number | null;
+  is_active: boolean;
+  position: number;
+};
+
+export type SubStatus = "trial" | "active" | "overdue" | "blocked";
+export type CustStatus = "new" | "active" | "suspended" | "blocked";
+
+export type Customer = {
+  id: number;
+  business_name: string;
+  owner_name: string | null;
+  phone: string | null;
+  email: string | null;
+  region: string | null;
+  address: string | null;
+  business_type: string | null;
+  product: string | null;
+  tariff_id: number | null;
+  attached_user_id: number | null;
+  status: CustStatus;
+  subscription_status: SubStatus;
+  next_payment_at: string | null;
+  blocked_at: string | null;
+  notes: string | null;
+  tg_id: number | null;
+  bito_id: string | null;
+  installed_at: string | null;
+  installed_by_id: number | null;
+  devices_count: number | null;
+  branches_count: number | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Subscription = {
+  id: number;
+  customer_id: number;
+  tariff_id: number | null;
+  payment_id: number | null;
+  starts_at: string;
+  ends_at: string;
+  months: number;
+  amount: string;
+  currency: string;
+  is_trial: boolean;
+};
+
+export type Payment = {
+  id: number;
+  customer_id: number;
+  tariff_id: number | null;
+  months: number | null;
+  amount: string;
+  currency: string;
+  provider: "manual" | "bitopay" | "atmos";
+  status: "pending" | "confirmed" | "cancelled";
+  payment_url: string | null;
+  paid_at: string | null;
+  confirmed_by_id: number | null;
+  confirmed_at: string | null;
+  note: string | null;
+  created_by_id: number | null;
+  created_at: string;
+  customer_name?: string | null;
+};
+
+export type Debtor = {
+  customer: Customer;
+  days_overdue: number;
+  expected_amount: string | null;
+  currency: string | null;
+};
+
+export type Stage = { id: number; pipeline_id: number; name: string; position: number; kind: "open" | "won" | "lost"; color: string | null };
+export type Pipeline = { id: number; name: string; position: number; is_default: boolean; archived_at: string | null; stages: Stage[] };
+
+export type Lead = {
+  id: number;
+  title: string;
+  contact_name: string | null;
+  phone: string | null;
+  email: string | null;
+  company: string | null;
+  source: string;
+  region: string | null;
+  product_interest: string | null;
+  pipeline_id: number;
+  stage_id: number;
+  status: "open" | "won" | "lost";
+  lost_reason: string | null;
+  responsible_id: number;
+  customer_id: number | null;
+  last_touch_at: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LeadEvent = { id: number; lead_id: number; type: string; actor_id: number | null; payload: Record<string, any>; created_at: string };
+
+export type Board = { pipeline: Pipeline; columns: { stage: Stage; total: number; leads: Lead[] }[] };
+
+export type Task = {
+  id: number;
+  title: string;
+  description: string | null;
+  due_at: string | null;
+  responsible_id: number;
+  lead_id: number | null;
+  customer_id: number | null;
+  status: "open" | "done" | "cancelled";
+  recurrence: "none" | "daily" | "weekly" | "monthly";
+  completed_at: string | null;
+  created_at: string;
+};
+
+export type Notification = {
+  id: number;
+  type: string;
+  title: string;
+  body: string | null;
+  entity_type: string | null;
+  entity_id: number | null;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type AuditRow = {
+  id: number;
+  actor_id: number | null;
+  action: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  meta: Record<string, unknown>;
+  created_at: string;
+};
+
+export type Settings = {
+  trial_days: number;
+  payment_reminder_days: number;
+  attach_days: number;
+  default_currency: string;
+  partners_enabled: boolean;
+  amo_sync_mode: string;
+  regions: string[];
+  products: string[];
+  lead_sources: string[];
+};
+
+export type Listing = { total: number; items: Customer[] };
+export type Dashboard = {
+  by_status: Partial<Record<SubStatus, number>>;
+  total: number;
+  installed_this_month: number;
+  trial_ending: Listing;
+  expiring: Listing;
+  overdue: Listing;
+  revenue_this_month?: Record<string, string>;
+  pending_payments?: number;
+  mrr?: Record<string, string>;
+};

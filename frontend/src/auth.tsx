@@ -1,0 +1,106 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, tokens } from "./api";
+import type { Me, Settings, User } from "./types";
+
+type AuthState = {
+  me: Me | null;
+  ready: boolean;
+  settings: Settings | null;
+  users: User[];
+  login: (login: string, password: string) => Promise<void>;
+  logout: () => void;
+  can: (permission: string) => boolean;
+  userName: (id: number | null | undefined) => string;
+  reloadSettings: () => Promise<void>;
+  reloadUsers: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [ready, setReady] = useState(false);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+
+  const reloadSettings = useCallback(async () => {
+    setSettings(await api.get<Settings>("/settings"));
+  }, []);
+
+  const reloadUsers = useCallback(async () => {
+    try {
+      const page = await api.get<{ items: User[] }>("/users", { limit: 500 });
+      setUsers(page.items);
+    } catch {
+      setUsers([]);
+    }
+  }, []);
+
+  const loadMe = useCallback(async () => {
+    if (!tokens.access) {
+      setMe(null);
+      setReady(true);
+      return;
+    }
+    try {
+      const data = await api.get<Me>("/auth/me");
+      setMe(data);
+      await Promise.all([reloadSettings(), data.permissions["users.view"] ? reloadUsers() : Promise.resolve()]);
+    } catch {
+      setMe(null);
+    } finally {
+      setReady(true);
+    }
+  }, [reloadSettings, reloadUsers]);
+
+  useEffect(() => {
+    loadMe();
+    const onLogout = () => setMe(null);
+    window.addEventListener("cora:logout", onLogout);
+    return () => window.removeEventListener("cora:logout", onLogout);
+  }, [loadMe]);
+
+  const login = useCallback(
+    async (login: string, password: string) => {
+      const t = await api.post<{ access_token: string; refresh_token: string }>("/auth/login", { login, password });
+      tokens.set(t.access_token, t.refresh_token);
+      await loadMe();
+    },
+    [loadMe],
+  );
+
+  const logout = useCallback(() => {
+    const rt = tokens.refresh;
+    if (rt) api.post("/auth/logout", { refresh_token: rt }).catch(() => undefined);
+    tokens.clear();
+    setMe(null);
+  }, []);
+
+  const value = useMemo<AuthState>(
+    () => ({
+      me,
+      ready,
+      settings,
+      users,
+      login,
+      logout,
+      can: (p) => !!me && (me.user.is_superadmin || p in me.permissions),
+      userName: (id) => {
+        if (id == null) return "—";
+        if (me && id === me.user.id) return me.user.full_name;
+        return users.find((u) => u.id === id)?.full_name ?? `#${id}`;
+      },
+      reloadSettings,
+      reloadUsers,
+    }),
+    [me, ready, settings, users, login, logout, reloadSettings, reloadUsers],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth outside AuthProvider");
+  return ctx;
+}
