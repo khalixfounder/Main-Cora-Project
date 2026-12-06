@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +29,17 @@ from app.modules.auth.models import (
     UserRole,
 )
 
+
+def _phone_variants(value: str) -> list[str]:
+    """A typed phone matches with or without spaces, dashes and the leading +."""
+    v = value.strip()
+    digits = re.sub(r"\D", "", v)
+    out = {v}
+    if digits:
+        out |= {digits, "+" + digits}
+    return list(out)
+
+
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
 users_router = APIRouter(prefix="/users", tags=["users"])
 teams_router = APIRouter(prefix="/teams", tags=["users"])
@@ -47,7 +60,7 @@ async def _issue_tokens(session: AsyncSession, user: User) -> s.TokenPair:
 async def login(data: s.LoginIn, request: Request, session: AsyncSession = Depends(get_session)):
     login_value = data.login.strip()
     user = await session.scalar(
-        select(User).where(or_(func.lower(User.email) == login_value.lower(), User.phone == login_value))
+        select(User).where(or_(func.lower(User.email) == login_value.lower(), User.phone.in_(_phone_variants(login_value))))
     )
     if user is None or not verify_password(data.password, user.password_hash):
         raise AuthError("Invalid login or password", code="invalid_credentials")

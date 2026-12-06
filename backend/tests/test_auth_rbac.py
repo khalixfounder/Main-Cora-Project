@@ -105,3 +105,10 @@ async def test_user_sets_own_language(client, sales):
     assert me.json()["user"]["language"] == "tg"
     bad = await client.patch("/auth/me", json={"language": "de"}, headers=headers)
     assert bad.status_code == 422
+
+
+async def test_login_by_phone_with_spaces(client):
+    from tests.conftest import create_user
+    await create_user("Phone User", "phone@cora.uz", phone="+992901234567")
+    r = await client.post("/auth/login", json={"login": "+992 90 123 45 67", "password": PASSWORD})
+    assert r.status_code == 200

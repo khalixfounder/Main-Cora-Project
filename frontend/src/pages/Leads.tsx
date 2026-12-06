@@ -7,6 +7,7 @@ import { daysLabel, sourceLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Board, Lead, Pipeline } from "../types";
+import { PhoneInput } from "../components/phone";
 
 export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => void; onSaved: (l: Lead) => void }) {
   const { settings, users, me, can } = useAuth();
@@ -57,7 +58,7 @@ export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () 
           <input className="input" value={f.contact_name} onChange={set("contact_name")} />
         </Field>
         <Field label={t("f.phone")}>
-          <input className="input" value={f.phone} onChange={set("phone")} placeholder="+992…" />
+          <PhoneInput value={f.phone} onChange={(v) => setF((s) => ({ ...s, phone: v }))} />
         </Field>
         <Field label={t("lead.title")} hint={t("lead.title.hint")}>
           <input className="input" value={f.title} onChange={set("title")} />

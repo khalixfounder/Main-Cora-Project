@@ -50,6 +50,7 @@ const T: Record<string, Row> = {
     "Установка, лид или телефон…",
     "Installation, lead or phone…",
   ],
+  "phone.searchCountry": ["Davlat yoki kod…", "Кишвар ё код…", "Страна или код…", "Country or code…"],
   "search.nothing": ["Hech narsa topilmadi", "Чизе ёфт нашуд", "Ничего не найдено", "Nothing found"],
   "search.min": ["Kamida 2 ta belgi kiriting", "Ақаллан 2 аломат ворид кунед", "Введите минимум 2 символа", "Type at least 2 characters"],
   "access.noSection": [

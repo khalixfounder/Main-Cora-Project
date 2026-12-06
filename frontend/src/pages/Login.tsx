@@ -2,11 +2,13 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "../auth";
 import { ErrorBox, Field } from "../components/ui";
 import { LangSwitch, useI18n } from "../i18n";
+import { DEFAULT_COUNTRY, LoginInput, loginValue } from "../components/phone";
 
 export default function LoginPage() {
   const { login } = useAuth();
   const { t } = useI18n();
   const [form, setForm] = useState({ login: "", password: "" });
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -15,7 +17,7 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(form.login.trim(), form.password);
+      await login(loginValue(form.login, country), form.password);
     } catch (err) {
       setError(err);
     } finally {
@@ -41,8 +43,7 @@ export default function LoginPage() {
           <div style={{ display: "flex", justifyContent: "flex-end" }}><LangSwitch /></div>
           <img src="/logo-full.png" alt="Cora" className="login-logo" />
           <Field label={t("login.login")}>
-            <input className="input" autoFocus autoComplete="username" value={form.login}
-              onChange={(e) => setForm({ ...form, login: e.target.value })} required />
+            <LoginInput value={form.login} onChange={(v) => setForm({ ...form, login: v })} country={country} onCountry={setCountry} />
           </Field>
           <Field label={t("login.password")}>
             <input className="input" type="password" autoComplete="current-password" value={form.password}

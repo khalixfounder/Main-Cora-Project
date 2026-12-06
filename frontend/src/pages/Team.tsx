@@ -6,6 +6,7 @@ import { fmtDateTime } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Role, User } from "../types";
+import { PhoneInput } from "../components/phone";
 
 function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[]; onClose: () => void; onSaved: () => void }) {
   const { settings, can } = useAuth();
@@ -50,7 +51,7 @@ function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[
       <form id="user-form" className="form-grid" onSubmit={submit}>
         <Field label={t("team.fullName")} required full><input className="input" value={f.full_name} onChange={set("full_name")} required autoFocus /></Field>
         <Field label="Email"><input className="input" type="email" value={f.email} onChange={set("email")} /></Field>
-        <Field label={t("f.phone")}><input className="input" value={f.phone} onChange={set("phone")} /></Field>
+        <Field label={t("f.phone")}><PhoneInput value={f.phone} onChange={(v) => setF((s) => ({ ...s, phone: v }))} /></Field>
         <Field label={user ? t("team.newPassword") : t("login.password")} required={!user} hint={t("team.password.hint")}>
           <input className="input" type="password" value={f.password} onChange={set("password")} required={!user} minLength={8} autoComplete="new-password" />
         </Field>

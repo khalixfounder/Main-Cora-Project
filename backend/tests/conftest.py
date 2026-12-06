@@ -60,11 +60,12 @@ async def create_user(
     roles: list[str] = (),
     grants: dict[str, str] | None = None,
     region: str | None = None,
+    phone: str | None = None,
 ) -> User:
     """Make a user directly in the DB; `grants` builds a one-off role."""
     async with SessionLocal() as session:
         user = User(full_name=full_name, email=email, password_hash=hash_password(PASSWORD),
-                    is_superadmin=superadmin, region=region)
+                    is_superadmin=superadmin, region=region, phone=phone)
         session.add(user)
         await session.flush()
         role_ids = list((await session.scalars(select(Role.id).where(Role.code.in_(list(roles))))).all())

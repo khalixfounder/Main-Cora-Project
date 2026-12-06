@@ -289,3 +289,19 @@ textarea.input { resize: vertical; min-height: 72px; }
   .login-art { display: none; }
   .content { padding: 16px; }
 }
+
+/* phone input with country picker */
+.phone-input { display: flex; gap: 6px; align-items: stretch; }
+.phone-input > .input { flex: 1; min-width: 0; }
+.country-picker { position: relative; flex: none; }
+.country-btn { height: 100%; min-height: 38px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.country-btn:hover { border-color: var(--accent); }
+.country-btn .flag, .country-row .flag { font-size: 18px; line-height: 1; }
+.country-btn .caret { color: var(--muted); font-size: 11px; }
+.country-menu { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: 300px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 8px; }
+.country-list { max-height: 280px; overflow-y: auto; margin-top: 6px; }
+.country-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 0; background: none; border-radius: 6px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.country-row:hover { background: var(--bg); }
+.country-row.on { background: var(--accent-50); color: var(--accent); }
+.country-row.sep { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; margin-bottom: 4px; }
+.country-row .grow { flex: 1; }

@@ -7,6 +7,7 @@ import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
 import { Field, Modal, SubBadge, useAction } from "./ui";
+import { PhoneInput } from "./phone";
 
 /* ------------------------------------------------------ installation form */
 
@@ -94,7 +95,7 @@ export function InstallationForm({ customer, onClose, onSaved }: {
           <input className="input" value={f.owner_name} onChange={set("owner_name")} />
         </Field>
         <Field label={t("f.phone")}>
-          <input className="input" value={f.phone} onChange={set("phone")} placeholder="+992 90 123 45 67" />
+          <PhoneInput value={f.phone} onChange={(v) => setF((s) => ({ ...s, phone: v }))} />
         </Field>
         <Field label={t("f.region")}>
           <select className="input" value={f.region} onChange={set("region")}>
