@@ -3,7 +3,7 @@ import { Avatar } from "../components/installations";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
-import { fmtDateTime } from "../format";
+import { fmtDateTime, roleName } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { Role, User } from "../types";
@@ -71,7 +71,7 @@ function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[
                 <label key={r.id} className="check">
                   <input type="checkbox" checked={roleIds.includes(r.id)}
                     onChange={(e) => setRoleIds((ids) => (e.target.checked ? [...ids, r.id] : ids.filter((x) => x !== r.id)))} />
-                  {r.name}
+                  {roleName(r)}
                 </label>
               ))}
             </div>

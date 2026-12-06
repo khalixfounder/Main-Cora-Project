@@ -138,3 +138,18 @@ export function pipelineLabel(name: string): string {
 export function tariffLabel(name: string, months: number): string {
   return /^\d+\s*мес\.?$/.test(name.trim()) ? plural(months, "months.n") : name;
 }
+
+/** Names the seeded roles were created with; while unchanged they follow the chosen language. */
+const SEEDED_ROLE_NAMES: Record<string, string> = {
+  admin: "Admin", manager: "Руководитель", sales: "Менеджер продаж", call_operator: "Колл-оператор",
+  support: "Поддержка", finance: "Финансист / кассир", viewer: "Наблюдатель",
+};
+
+export function roleName(r: { code: string; name: string }): string {
+  if (SEEDED_ROLE_NAMES[r.code] === r.name) {
+    const key = `role.${r.code}`;
+    const v = t(key);
+    if (v !== key) return v;
+  }
+  return r.name;
+}
