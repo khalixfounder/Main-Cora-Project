@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtDate, fmtDateTime } from "../format";
@@ -79,6 +79,7 @@ export function Layout() {
         { to: "/roles", label: t("nav.roles"), icon: "shield", perm: "roles.manage" },
         { to: "/settings", label: t("nav.settings"), icon: "gear", perm: "tariffs.manage" },
         { to: "/audit", label: t("nav.audit"), icon: "list", perm: "audit.view" },
+        { to: "/security", label: t("nav.security"), icon: "key" },
       ],
     },
   ];
@@ -128,6 +129,9 @@ export function Layout() {
           <NotificationsBell />
         </header>
         <main className="content">
+          {me?.security_warning === "link_telegram" && (
+            <Link to="/security" className="sec-banner"><Icon name="alert" size={16} /> {t("sec.banner.tg")}</Link>
+          )}
           <Outlet />
         </main>
       </div>

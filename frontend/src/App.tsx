@@ -17,6 +17,7 @@ import AnalyticsPage from "./pages/Analytics";
 import ChatsPage from "./pages/Chats";
 import ReportsPage from "./pages/Reports";
 import RolesPage from "./pages/Roles";
+import SecurityPage from "./pages/Security";
 import SettingsPage from "./pages/Settings";
 import SupportPage, { SupportDetailPage } from "./pages/Support";
 import TasksPage from "./pages/Tasks";
@@ -63,6 +64,7 @@ export default function App() {
         <Route path="team" element={<Guard perm="users.view"><TeamPage /></Guard>} />
         <Route path="roles" element={<Guard perm="roles.manage"><RolesPage /></Guard>} />
         <Route path="settings" element={<Guard perm="tariffs.manage"><SettingsPage /></Guard>} />
+        <Route path="security" element={<SecurityPage />} />
         <Route path="audit" element={<Guard perm="audit.view"><AuditPage /></Guard>} />
         <Route path="*" element={<Empty>{t("common.pageNotFound")}</Empty>} />
       </Route>

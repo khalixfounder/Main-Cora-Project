@@ -4,9 +4,14 @@ const BASE = "/api/v1";
 const ACCESS = "cora.access";
 const REFRESH = "cora.refresh";
 
-function message(code: string, fallback: string): string {
+function message(code: string, fallback: string, details?: any): string {
   const key = `err.${code}`;
-  const text = t(key);
+  const vars: Record<string, string | number> = {};
+  if (details && typeof details === "object" && !Array.isArray(details)) {
+    for (const [k, v] of Object.entries(details)) if (typeof v === "string" || typeof v === "number") vars[k] = v;
+    if (typeof details.retry_after === "number") vars.minutes = Math.max(1, Math.ceil(details.retry_after / 60));
+  }
+  const text = t(key, vars);
   return text === key ? fallback : text;
 }
 
@@ -63,7 +68,7 @@ async function tryRefresh(): Promise<boolean> {
 
 function toError(status: number, body: any): ApiError {
   const err = body?.error;
-  if (err) return new ApiError(status, err.code, message(err.code, err.message), err.details);
+  if (err) return new ApiError(status, err.code, message(err.code, err.message, err.details), err.details);
   if (status === 422 && Array.isArray(body?.detail)) {
     const first = body.detail[0];
     const field = first?.loc?.slice(1).join(".");

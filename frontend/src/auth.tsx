@@ -3,12 +3,15 @@ import { api, tokens } from "./api";
 import { LANGS, useI18n, type Lang } from "./i18n";
 import type { Me, Settings, User } from "./types";
 
+export type TwoFA = { challenge: string; via: "telegram"; hint: string; expires_at: string };
+
 type AuthState = {
   me: Me | null;
   ready: boolean;
   settings: Settings | null;
   users: User[];
-  login: (login: string, password: string) => Promise<void>;
+  login: (login: string, password: string) => Promise<TwoFA | null>;
+  verifyCode: (challenge: string, code: string) => Promise<void>;
   logout: () => void;
   can: (permission: string) => boolean;
   userName: (id: number | null | undefined) => string;
@@ -72,10 +75,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("cora:logout", onLogout);
   }, [loadMe]);
 
+  type LoginOut = { access_token: string | null; refresh_token: string | null; twofa: TwoFA | null };
   const login = useCallback(
     async (login: string, password: string) => {
-      const t = await api.post<{ access_token: string; refresh_token: string }>("/auth/login", { login, password });
+      const t = await api.post<LoginOut>("/auth/login", { login, password });
+      if (t.twofa || !t.access_token || !t.refresh_token) return t.twofa;
       tokens.set(t.access_token, t.refresh_token);
+      await loadMe(true);
+      return null;
+    },
+    [loadMe],
+  );
+  const verifyCode = useCallback(
+    async (challenge: string, code: string) => {
+      const t = await api.post<LoginOut>("/auth/login/2fa", { challenge, code });
+      tokens.set(t.access_token!, t.refresh_token!);
       await loadMe(true);
     },
     [loadMe],
@@ -95,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       settings,
       users,
       login,
+      verifyCode,
       logout,
       can: (p) => !!me && (me.user.is_superadmin || p in me.permissions),
       userName: (id) => {
@@ -105,7 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reloadSettings,
       reloadUsers,
     }),
-    [me, ready, settings, users, login, logout, reloadSettings, reloadUsers],
+    [me, ready, settings, users, login, verifyCode, logout, reloadSettings, reloadUsers],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

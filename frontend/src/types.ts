@@ -16,7 +16,7 @@ export type User = {
   role_ids?: number[];
 };
 
-export type Me = { user: User; permissions: Record<string, string[]> };
+export type Me = { user: User; permissions: Record<string, string[]>; session_id?: string | null; security_warning?: string | null };
 
 export type Grant = { code: string; scope: string; conditions?: Record<string, unknown> };
 export type Role = {
