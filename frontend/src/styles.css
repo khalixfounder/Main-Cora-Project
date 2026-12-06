@@ -262,6 +262,7 @@ textarea.input { resize: vertical; min-height: 72px; }
 .login-art p { color: #aab4d4; max-width: 420px; line-height: 1.6; }
 .login-form { background: #fff; display: flex; align-items: center; justify-content: center; padding: 32px; }
 .login-form form { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 14px; }
+.login-logo { width: 260px; margin: 0 auto 22px; }
 
 @media (max-width: 1100px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
