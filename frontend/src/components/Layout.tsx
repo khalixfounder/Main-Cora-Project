@@ -66,8 +66,7 @@ export function Layout() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <img src="/logo-mark.png" alt="" />
-          <div>CORA</div>
+          <img src="/logo-full-light.png" alt="CORA" />
         </div>
         {groups.map((g) => {
           const items = g.items.filter((i) => !i.perm || can(i.perm));

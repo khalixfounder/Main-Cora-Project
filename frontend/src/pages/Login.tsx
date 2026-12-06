@@ -26,10 +26,7 @@ export default function LoginPage() {
   return (
     <div className="login-page">
       <div className="login-art">
-        <div className="row" style={{ gap: 12 }}>
-          <img src="/logo-mark.png" alt="" style={{ width: 46 }} />
-          <b style={{ fontSize: 22, letterSpacing: "0.06em" }}>CORA</b>
-        </div>
+        <img src="/logo-full-light.png" alt="CORA" style={{ width: 170 }} />
         <div>
           <h2>{t("login.headline")}</h2>
           <p>{t("login.text")}</p>
