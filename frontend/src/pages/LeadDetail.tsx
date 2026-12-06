@@ -9,7 +9,7 @@ import { fmtDateTime, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { BotInfo, Lead, LeadEvent, Pipeline } from "../types";
-import { LeadForm } from "./Leads";
+import { LeadDeleteModal, LeadForm } from "./Leads";
 
 const NOTE_KINDS = ["note", "call", "meeting", "message"] as const;
 
@@ -83,6 +83,7 @@ export default function LeadDetailPage() {
   const [note, setNote] = useState("");
   const [kind, setKind] = useState("call");
   const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [converting, setConverting] = useState(false);
   const [bizName, setBizName] = useState("");
   const { busy, run } = useAction();
@@ -131,10 +132,9 @@ export default function LeadDetailPage() {
           <button className="btn primary" onClick={() => { setBizName(l.company ?? l.title); setConverting(true); }}>{t("lead.convert")}</button>
         )}
         {can("leads.edit") && <button className="btn" onClick={() => setEditing(true)}>{t("common.edit")}</button>}
-        {can("leads.delete") && !l.archived_at && (
-          <button className="btn ghost" disabled={busy}
-            onClick={async () => { if (window.confirm(t("lead.archiveConfirm")) && (await run(() => api.del(`/leads/${l.id}`).then(() => true), t("common.archivedToast")))) navigate("/leads"); }}>
-            {t("common.archive")}
+        {can("leads.delete") && (
+          <button className="btn danger" onClick={() => setRemoving(true)}>
+            <Icon name="trash" size={15} /> {t("common.delete")}
           </button>
         )}
       </div>
@@ -204,6 +204,7 @@ export default function LeadDetailPage() {
         </div>
       </div>
 
+      {removing && <LeadDeleteModal lead={l} onClose={() => setRemoving(false)} onDone={(gone) => { setRemoving(false); if (gone) navigate("/leads"); else reload(); }} />}
       {editing && <LeadForm lead={l} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {converting && (
         <Modal title={t("lead.convert")} onClose={() => setConverting(false)}

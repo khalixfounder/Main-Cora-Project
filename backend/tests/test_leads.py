@@ -151,3 +151,25 @@ async def test_call_operator_cannot_convert(client, admin):
     oh = await login(client, "op@cora.uz")
     lead = (await client.post("/leads", json={"title": "L"}, headers=oh)).json()
     assert (await client.post(f"/leads/{lead['id']}/convert", json={}, headers=oh)).status_code == 403
+
+
+async def test_archive_and_delete_lead(client, admin, sales):
+    _, h = admin
+    _, sh = sales
+    lead = (await client.post("/leads", json={"title": "O'chiriladi", "note": "izoh"}, headers=h)).json()
+    await client.post("/tasks", json={"title": "Qo'ng'iroq", "due_at": "2026-12-10T09:00:00+05:00", "lead_id": lead["id"]}, headers=h)
+    # Archive keeps it.
+    assert (await client.delete(f"/leads/{lead['id']}", headers=h)).status_code == 204
+    assert (await client.get(f"/leads/{lead['id']}", headers=h)).json()["archived_at"]
+    # Sales has no delete right by default.
+    assert (await client.delete(f"/leads/{lead['id']}", params={"permanent": "true"}, headers=sh)).status_code == 403
+    # Permanent delete removes it with its history and tasks.
+    assert (await client.delete(f"/leads/{lead['id']}", params={"permanent": "true"}, headers=h)).status_code == 204
+    assert (await client.get(f"/leads/{lead['id']}", headers=h)).status_code == 404
+    tasks = (await client.get("/tasks", headers=h)).json()
+    assert all(t.get("lead_id") != lead["id"] for t in tasks.get("items", tasks))
+
+    ids = [(await client.post("/leads", json={"title": f"B{i}"}, headers=h)).json()["id"] for i in range(2)]
+    r = (await client.post("/leads/bulk", json={"lead_ids": ids, "action": "delete"}, headers=h)).json()
+    assert r["changed"] == 2
+    assert (await client.get(f"/leads/{ids[0]}", headers=h)).status_code == 404

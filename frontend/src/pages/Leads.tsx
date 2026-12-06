@@ -96,6 +96,43 @@ export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () 
   );
 }
 
+/** Archive a lead or delete it for good, with its history and tasks. */
+export function LeadDeleteModal({ lead, onClose, onDone }: { lead: Lead; onClose: () => void; onDone: (permanent: boolean) => void }) {
+  const { t } = useI18n();
+  const { busy, run } = useAction();
+  const [mode, setMode] = useState<"archive" | "delete">(lead.archived_at ? "delete" : "archive");
+  const go = async () => {
+    const permanent = mode === "delete";
+    const ok = await run(() => api.del(`/leads/${lead.id}${permanent ? "?permanent=true" : ""}`).then(() => true),
+      permanent ? t("lead.deleted") : t("common.archivedToast"));
+    if (ok) onDone(permanent);
+  };
+  return (
+    <Modal title={t("lead.deleteTitle")} onClose={onClose} footer={
+      <>
+        <button className="btn" onClick={onClose}>{t("common.cancel")}</button>
+        <button className={`btn ${mode === "delete" ? "danger-solid" : "primary"}`} disabled={busy} onClick={go}>
+          <Icon name={mode === "delete" ? "trash" : "check"} size={15} /> {mode === "delete" ? t("lead.deleteForever") : t("common.archive")}
+        </button>
+      </>
+    }>
+      <p className="del-lead-name"><b>{lead.title}</b>{lead.phone ? ` · ${lead.phone}` : ""}</p>
+      <div className="del-options">
+        {!lead.archived_at && (
+          <label className={`del-option${mode === "archive" ? " on" : ""}`}>
+            <input type="radio" checked={mode === "archive"} onChange={() => setMode("archive")} />
+            <span><b>{t("common.archive")}</b><small>{t("lead.archive.hint")}</small></span>
+          </label>
+        )}
+        <label className={`del-option danger${mode === "delete" ? " on" : ""}`}>
+          <input type="radio" checked={mode === "delete"} onChange={() => setMode("delete")} />
+          <span><b>{t("lead.deleteForever")}</b><small>{t("lead.delete.hint")}</small></span>
+        </label>
+      </div>
+    </Modal>
+  );
+}
+
 export default function LeadsPage() {
   const { can, users, userName } = useAuth();
   const { t } = useI18n();
@@ -108,6 +145,7 @@ export default function LeadsPage() {
   const [adding, setAdding] = useState(false);
   const [dragId, setDragId] = useState<number | null>(null);
   const [overStage, setOverStage] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<Lead | null>(null);
   const { run } = useAction();
 
   useEffect(() => {
@@ -192,6 +230,12 @@ export default function LeadsPage() {
                       {l.external_source === "cora_bot" && <span className="ai-chip" title="Cora AI">AI</span>}
                       {l.title}
                       {l.extra?.bot?.tier && <span className={`tier tier-${l.extra.bot.tier}`}>{l.extra.bot.tier}</span>}
+                      {can("leads.delete") && (
+                        <button className="lead-del" title={t("common.delete")} aria-label={t("common.delete")}
+                          onClick={(e) => { e.stopPropagation(); setRemoving(l); }}>
+                          <Icon name="trash" size={14} />
+                        </button>
+                      )}
                     </div>
                     <div className="m">
                       {l.phone && <span>{l.phone}</span>}
@@ -213,6 +257,9 @@ export default function LeadsPage() {
         </div>
       )}
       {pipelines.data?.length === 0 && <Empty>{t("leads.noPipeline")}</Empty>}
+      {removing && (
+        <LeadDeleteModal lead={removing} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); board.reload(); }} />
+      )}
       {adding && <LeadForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); board.reload(); }} />}
     </>
   );

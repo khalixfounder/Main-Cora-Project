@@ -294,7 +294,7 @@ async def bulk_leads(
     principal: Principal = Depends(require("leads.view")),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    permission = {"move_stage": "leads.edit", "assign": "leads.assign", "archive": "leads.delete"}[data.action]
+    permission = {"move_stage": "leads.edit", "assign": "leads.assign", "archive": "leads.delete", "delete": "leads.delete"}[data.action]
     if not principal.has(permission):
         raise PermissionDenied(details={"permission": permission})
     leads = (
@@ -316,6 +316,11 @@ async def bulk_leads(
             await service.change_stage(session, lead, stage, principal.id)
         elif data.action == "assign":
             await service.change_responsible(session, lead, data.responsible_id, principal.id)
+        elif data.action == "delete":
+            record(session, actor_id=principal.id, action="lead.delete", entity=lead, before=before)
+            await session.delete(lead)
+            changed += 1
+            continue
         elif lead.archived_at is None:
             lead.archived_at = utcnow()
             service.add_event(session, lead, "archived", principal.id)
@@ -376,10 +381,17 @@ async def update_lead(
 @leads_router.delete("/{lead_id}", status_code=204)
 async def archive_lead(
     lead_id: int,
+    permanent: bool = False,
     principal: Principal = Depends(require("leads.delete")),
     session: AsyncSession = Depends(get_session),
 ):
+    """Archive a lead, or with permanent=true remove it with its history and tasks."""
     lead = await service.get_lead_scoped(session, principal, lead_id, "leads.delete", lock=True)
+    if permanent:
+        record(session, actor_id=principal.id, action="lead.delete", entity=lead, before=snapshot(lead))
+        await session.delete(lead)
+        await session.commit()
+        return
     if lead.archived_at is None:
         before = snapshot(lead)
         lead.archived_at = utcnow()

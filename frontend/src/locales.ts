@@ -495,6 +495,11 @@ const T: Record<string, Row> = {
     "Contact, phone, region and product are copied from the lead. The trial starts today.",
   ],
   "lead.archiveConfirm": ["Lidni arxivlaysizmi?", "Лидро ба бойгонӣ мегузоред?", "Перенести лид в архив?", "Archive this lead?"],
+  "lead.deleteTitle": ["Lidni o'chirish", "Нест кардани лид", "Удалить лид", "Delete lead"],
+  "lead.deleteForever": ["Butunlay o'chirish", "Пурра нест кардан", "Удалить навсегда", "Delete for good"],
+  "lead.archive.hint": ["Lid ro'yxatdan yo'qoladi, lekin tarixi saqlanadi va qaytarish mumkin", "Лид аз рӯйхат меравад, вале таърихаш мемонад ва баргардондан мумкин аст", "Лид пропадёт из списка, но история сохранится и его можно вернуть", "The lead leaves the board but its history stays and it can be restored"],
+  "lead.delete.hint": ["Lid, uning tarixi, izohlari va vazifalari butunlay o'chadi. Buni qaytarib bo'lmaydi", "Лид, таърих, қайдҳо ва вазифаҳояш пурра нест мешаванд. Баргардондан ғайриимкон аст", "Лид, его история, заметки и задачи удалятся навсегда. Это нельзя отменить", "The lead, its history, notes and tasks are removed for good. This can't be undone"],
+  "lead.deleted": ["Lid o'chirildi", "Лид нест карда шуд", "Лид удалён", "Lead deleted"],
   "lead.note.ph": [
     "Nima bo'ldi? Natija, kelishuv, keyingi qadam…",
     "Чӣ шуд? Натиҷа, созиш, қадами навбатӣ…",

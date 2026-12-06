@@ -143,7 +143,7 @@ class NoteIn(BaseModel):
 
 class BulkIn(BaseModel):
     lead_ids: list[int] = Field(min_length=1, max_length=500)
-    action: Literal["move_stage", "assign", "archive"]
+    action: Literal["move_stage", "assign", "archive", "delete"]
     stage_id: int | None = None
     responsible_id: int | None = None
 
