@@ -131,7 +131,6 @@ export default function AnalyticsPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.analytics")}</h1>
-          <div className="sub">{t("an.sub")}</div>
         </div>
         <div className="seg">
           {PERIODS.map((p) => (

@@ -95,7 +95,6 @@ export default function DebtorsPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.debtors")} {s && <span className="count-pill danger">{s.count}</span>}</h1>
-          <div className="sub">{t("debt.sub")}</div>
         </div>
         {can("export.data") && !soonView && (
           <button className="btn" onClick={exportCsv}><Icon name="download" size={16} /> {t("common.export")}</button>

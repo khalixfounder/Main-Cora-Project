@@ -201,6 +201,7 @@ export type ChatItem = {
   media: number;
   responsible_id: number | null;
   ticket: { id: number; status: TicketStatus; problem: string | null } | null;
+  problems?: { id: number; status: TicketStatus; title: string; problem: string | null; created_at: string; resolved_at: string | null; same_chat: boolean }[];
   lead: { id: number; status: string; stage: string | null } | null;
   rating: number | null;
   staff: string[];

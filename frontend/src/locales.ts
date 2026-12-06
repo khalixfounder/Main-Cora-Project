@@ -1041,6 +1041,8 @@ const T: Record<string, Row> = {
   "chats.pick": ["Suhbatni tanlang", "Суҳбатро интихоб кунед", "Выберите переписку", "Pick a conversation"],
   "chats.pick.hint": ["Chapdagi ro'yxatdan mijozni tanlang — butun yozishma, rasmlar va ovozli xabarlar ochiladi", "Аз рӯйхат мизоҷро интихоб кунед — тамоми мукотиба, аксҳо ва паёмҳои овозӣ кушода мешаванд", "Выберите клиента слева — откроется вся переписка, фото и голосовые", "Pick a customer on the left to open the whole conversation, photos and voice messages"],
   "chats.ticket": ["Muammo", "Мушкилот", "Обращение", "Ticket"],
+  "chats.problems": ["Mijoz muammolari", "Мушкилоти мизоҷ", "Проблемы клиента", "Customer problems"],
+  "chats.thisChat": ["shu chat", "ҳамин чат", "этот чат", "this chat"],
   "chats.lead": ["Lid", "Лид", "Лид", "Lead"],
   "chats.operators": ["Gaplashgan xodimlar", "Кормандони суҳбаткарда", "Общались", "Talked to"],
   "chats.messagesShort": ["ta xabar", "паём", "сообщ.", "messages"],

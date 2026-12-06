@@ -287,7 +287,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <div className="page-head"><div className="grow"><h1>{t("nav.settings")}</h1><div className="sub">{t("set.sub")}</div></div></div>
+      <div className="page-head"><div className="grow"><h1>{t("nav.settings")}</h1></div></div>
       <div className="tabs">
         {tabs.map((x) => <button key={x.key} className={`tab${tab === x.key ? " active" : ""}`} onClick={() => setTab(x.key)}>{x.label}</button>)}
       </div>

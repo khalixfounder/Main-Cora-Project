@@ -13,6 +13,27 @@ const TAG_RE = new RegExp(`^\\[(${TAGS.join("|")})\\]\\s*`);
 type Who = "client" | "bot" | "staff";
 type Parsed = { who: Who; tag: string | null; body: string };
 
+const ENT: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+/** The bot writes Telegram HTML (<b>, <i>, <code>…): show it formatted, never as raw tags. */
+function rich(text: string): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  const re = /<(b|strong|i|em|u|s|code)>([\s\S]*?)<\/\1>|<[^>]+>/g;
+  const plain = (x: string) => x.replace(/&(amp|lt|gt|quot|#39);/g, (e) => ENT[e]);
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    out.push(plain(text.slice(last, m.index)));
+    if (m[1]) {
+      const inner = plain(m[2].replace(/<[^>]+>/g, ""));
+      const k = out.length;
+      out.push(m[1] === "b" || m[1] === "strong" ? <b key={k}>{inner}</b> : m[1] === "code" ? <code key={k}>{inner}</code>
+        : m[1] === "u" ? <u key={k}>{inner}</u> : m[1] === "s" ? <s key={k}>{inner}</s> : <i key={k}>{inner}</i>);
+    }
+    last = (m.index ?? 0) + m[0].length;
+  }
+  out.push(plain(text.slice(last)));
+  return out;
+}
+
 /** Who wrote a line, what it carries ("[photo] caption", "[location] lat,lng") and its text. */
 function parse(m: BotMessage): Parsed {
   let text = m.text;
@@ -401,7 +422,7 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
                 <div className={`bubble ${p.who}${p.tag && (m.file || p.tag === "location") ? " media" : ""}`}>
                   <div className="who">{p.who === "client" ? t("chat.client") : p.who === "staff" ? (m.author ? `${t("chat.staff")} · ${m.author}` : t("chat.staff")) : "Cora AI"}</div>
                   {p.tag && <Attachment tag={p.tag} file={m.file} body={p.body} />}
-                  {caption && !hidden && <div className="text">{caption}</div>}
+                  {caption && !hidden && <div className="text">{rich(caption)}</div>}
                   <div className="at" title={fmtDateTime(m.sent_at)}>
                     {TIME.format(new Date(m.sent_at))}
                     {out && <Ticks state={seen ? "two" : "one"} title={seen ? t("chat.seen") : t("chat.delivered")} />}

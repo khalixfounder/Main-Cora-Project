@@ -82,3 +82,13 @@ async def test_analytics_dashboard(client, admin):
     assert [f["count"] for f in a["funnel"] if f["kind"] == "won"] == [1]
     assert a["team"] and a["team"][0]["won"] == 1
     assert (await client.get("/reports/analytics", params={"period": "5y"}, headers=h)).status_code == 422
+
+
+async def test_chat_lists_every_problem_of_the_customer(client, admin):
+    _, boss = admin
+    await send(client, support_payload(conv=700))
+    await send(client, support_payload(conv=701))  # the same customer writes again, from another chat
+    chat = (await client.get("/chats/700", headers=boss)).json()
+    probs = chat["problems"]
+    assert len(probs) == 2 and {p["same_chat"] for p in probs} == {True, False}
+    assert probs[0]["status"] == "open" and probs[0]["problem"]

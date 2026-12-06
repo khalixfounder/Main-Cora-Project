@@ -82,7 +82,6 @@ export default function DashboardPage() {
         <div className="grow">
           <div className="date"><Icon name="calendar" size={14} /> {today()}</div>
           <h1>{t("dash.hello", { name: me?.user.full_name.split(" ")[0] })}</h1>
-          <div className="sub">{t("dash.sub")}</div>
         </div>
         <div className="kpis">
           <div className="kpi"><div className="n">{data.total}</div><div className="l">{t("dash.total")}</div></div>

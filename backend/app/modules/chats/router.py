@@ -174,7 +174,25 @@ async def get_chat(conv: str, principal: Principal = Depends(_require_any), sess
         raise NotFound("Chat not found", code="not_found")
     chat = (await _describe(session, [row]))[0]
     chat["can_write"] = bool(await session.scalar(select(_visible(conv, principal, write=True))))
+    chat["problems"] = await _problems(session, principal, conv, chat.get("phone"))
     return chat
+
+
+async def _problems(session: AsyncSession, principal: Principal, conv: str, phone: str | None) -> list[dict]:
+    """Every problem this customer reported: this chat's ticket plus tickets from the same phone."""
+    if not principal.has("support.view"):
+        return []
+    match = [SupportTicket.conversation_id == conv]
+    digits = "".join(ch for ch in phone or "" if ch.isdigit())
+    if len(digits) >= 7:
+        match.append(func.regexp_replace(SupportTicket.phone, r"\D", "", "g").like(f"%{digits[-9:]}"))
+    rows = await session.scalars(
+        select(SupportTicket)
+        .where(or_(*match), scope_filter(principal, "support.view", SupportTicket.responsible_id))
+        .order_by(SupportTicket.created_at.desc()).limit(50)
+    )
+    return [{"id": t.id, "status": t.status, "title": t.title, "problem": t.problem, "created_at": t.created_at,
+             "resolved_at": t.resolved_at, "same_chat": t.conversation_id == conv} for t in rows]
 
 
 @router.get("/{conv}/messages", response_model=list[MessageOut])

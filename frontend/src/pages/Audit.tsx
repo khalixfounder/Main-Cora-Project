@@ -27,7 +27,7 @@ export default function AuditPage() {
   return (
     <>
       <div className="page-head">
-        <div className="grow"><h1>{t("nav.audit")}</h1><div className="sub">{t("audit.sub")}</div></div>
+        <div className="grow"><h1>{t("nav.audit")}</h1></div>
       </div>
       <div className="card">
         <div className="filters">

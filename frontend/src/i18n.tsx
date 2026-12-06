@@ -69,3 +69,16 @@ export function LangSwitch({ dark }: { dark?: boolean }) {
     </div>
   );
 }
+
+/** The same choice in one small pill, for phones where four buttons don't fit. */
+export function LangSelect() {
+  const { lang: current, setLang } = useI18n();
+  return (
+    <label className="lang-compact" title="Language">
+      <span>{LANGS.find((l) => l.code === current)?.short}</span>
+      <select value={current} onChange={(e) => setLang(e.target.value as typeof current)} aria-label="Language">
+        {LANGS.map((l) => <option key={l.code} value={l.code}>{l.short} · {l.label}</option>)}
+      </select>
+    </label>
+  );
+}

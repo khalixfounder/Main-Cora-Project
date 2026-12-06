@@ -96,7 +96,7 @@ export default function TeamPage() {
   return (
     <>
       <div className="page-head">
-        <div className="grow"><h1>{t("nav.team")}</h1><div className="sub">{t("team.sub")}</div></div>
+        <div className="grow"><h1>{t("nav.team")}</h1></div>
         {can("users.manage") && <button className="btn primary" onClick={() => setEditing("new")}><Icon name="plus" size={16} /> {t("team.add")}</button>}
       </div>
       <div className="card">

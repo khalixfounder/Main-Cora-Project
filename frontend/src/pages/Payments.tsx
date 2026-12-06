@@ -133,7 +133,6 @@ export default function PaymentsPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.payments")} {all !== undefined && <span className="count-pill">{all}</span>}</h1>
-          <div className="sub">{t("payments.sub")}</div>
         </div>
         {can("export.data") && (
           <button className="btn" onClick={() => run(() => api.download("/export/payments.csv", "payments.csv"))}>

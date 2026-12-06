@@ -71,7 +71,6 @@ export default function ReportsPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.reports")}</h1>
-          <div className="sub">{t("rep.sub")}</div>
         </div>
         <input className="input" type="month" style={{ width: "auto" }} value={month} onChange={(e) => setMonth(e.target.value || currentMonth())} />
       </div>

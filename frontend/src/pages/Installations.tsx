@@ -56,7 +56,6 @@ export default function InstallationsPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.installations")} {counts[""] !== undefined && <span className="count-pill">{counts[""]}</span>}</h1>
-          <div className="sub">{t("inst.sub")}</div>
         </div>
         {can("export.data") && (
           <button className="btn" onClick={() => run(() => api.download("/export/customers.csv", "installations.csv"))}>

@@ -66,7 +66,6 @@ export default function SupportPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.support")} {counts.data && <span className="count-pill">{counts.data.active}</span>}</h1>
-          <div className="sub">{t("support.sub")}</div>
         </div>
       </div>
 

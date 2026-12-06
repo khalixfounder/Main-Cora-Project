@@ -58,10 +58,10 @@ export default function RolesPage() {
   return (
     <>
       <div className="page-head">
-        <div className="grow"><h1>{t("roles.title")}</h1><div className="sub">{t("roles.sub")}</div></div>
+        <div className="grow"><h1>{t("roles.title")}</h1></div>
         <button className="btn primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} /> {t("roles.new")}</button>
       </div>
-      <div className="grid" style={{ gridTemplateColumns: "260px 1fr" }}>
+      <div className="grid roles-grid">
         <div className="card" style={{ alignSelf: "start" }}>
           {roles.data.map((r) => (
             <div key={r.id} onClick={() => setSelected(r.id)}

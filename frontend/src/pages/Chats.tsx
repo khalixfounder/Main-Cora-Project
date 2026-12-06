@@ -27,7 +27,7 @@ function when(iso: string): string {
 
 function Preview({ c }: { c: ChatItem }) {
   const { t } = useI18n();
-  let text = c.last_text;
+  let text = c.last_text.replace(/<[^>]+>/g, "");
   let who = c.last_role === "user" ? "" : "Cora AI: ";
   if (c.last_role !== "user" && text.startsWith("[manager]")) {
     who = `${t("chat.staff")}: `;
@@ -59,12 +59,33 @@ function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
   const { t } = useI18n();
   const { userName } = useAuth();
   const owner = userName(data.responsible_id);
+  const problems = data.problems ?? [];
+  const open = problems.filter((p) => p.status !== "resolved" && p.status !== "closed").length;
   return (
     <aside className="chat-info">
       <div className="chat-info-head">
         <b>{t("chat.info")}</b>
         <button className="icon-x" onClick={onClose} aria-label={t("common.close")}><Icon name="x" size={15} /></button>
       </div>
+      {problems.length > 0 && (
+        <div className="info-problems">
+          <div className="info-sec-title">
+            <Icon name="alert" size={14} /> {t("chats.problems")}
+            <span className={`prob-count${open ? " hot" : ""}`}>{problems.length}</span>
+          </div>
+          {problems.map((p) => (
+            <Link key={p.id} to={`/support/${p.id}`} className={`prob-item t-${p.status}`}>
+              <span className="prob-dot" />
+              <span className="prob-body">
+                <span className="prob-top"><b>#{p.id}</b><TicketBadge status={p.status} /></span>
+                <span className="prob-text">{p.problem || p.title}</span>
+                <small>{fmtDateTime(p.created_at)}{p.same_chat ? ` · ${t("chats.thisChat")}` : ""}</small>
+              </span>
+              <Icon name="chevron" size={14} />
+            </Link>
+          ))}
+        </div>
+      )}
       <div className="chat-info-hero">
         <Avatar name={data.name} size={76} />
         <h3>{data.name}</h3>
@@ -72,7 +93,7 @@ function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
         {data.phone && <PhoneActions phone={data.phone} />}
       </div>
       <div className="chat-info-links">
-        {data.ticket && (
+        {data.ticket && !problems.length && (
           <Link to={`/support/${data.ticket.id}`} className="chat-link">
             <Icon name="lifebuoy" size={14} /> {t("chats.ticket")} #{data.ticket.id} <TicketBadge status={data.ticket.status} />
           </Link>
@@ -85,7 +106,6 @@ function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
         )}
       </div>
       <div className="info-list">
-        {data.ticket?.problem && <InfoRow icon="alert" label={t("chats.ticket")}>{data.ticket.problem}</InfoRow>}
         <InfoRow icon="send" label={t("chats.channel")}>{data.channel ? sourceLabel(data.channel) : "Telegram"}</InfoRow>
         {data.language && <InfoRow icon="globe" label={t("chats.language")}>{LANG_NAMES[data.language] ?? data.language}</InfoRow>}
         <InfoRow icon="chat" label={t("chats.messagesTitle")}>{data.count}{data.media ? ` · ${data.media} ${t("an.media")}` : ""}</InfoRow>
@@ -103,6 +123,8 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
   const { t } = useI18n();
   const { data, error } = useApi<ChatItem>(`/chats/${conv}`);
   const [info, setInfo] = useState(() => window.innerWidth >= 1500);
+  const nProb = data?.problems?.length ?? 0;
+  const openProb = (data?.problems ?? []).some((p) => p.status !== "resolved" && p.status !== "closed");
   const status = data?.ticket ? t(`ticket.${data.ticket.status}`) : data?.lead?.stage ? stageLabel(data.lead.stage) : null;
   return (
     <div className={`chat-view${info && data ? " with-info" : ""}`}>
@@ -123,8 +145,9 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
           )}
           {data?.phone && <PhoneActions phone={data.phone} />}
           {data && (
-            <button className={`icon-x info-toggle${info ? " on" : ""}`} onClick={() => setInfo((v) => !v)} title={t("chat.info")} aria-label={t("chat.info")}>
+            <button className={`icon-x info-toggle${info ? " on" : ""}`} onClick={() => setInfo((v) => !v)} title={nProb ? `${t("chats.problems")}: ${nProb}` : t("chat.info")} aria-label={t("chat.info")}>
               <Icon name="info" size={16} />
+              {nProb > 0 && <span className={`info-badge${openProb ? " hot" : ""}`}>{nProb}</span>}
             </button>
           )}
         </div>
@@ -169,7 +192,6 @@ export default function ChatsPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.chats")} {list.data && <span className="count-pill">{list.data.total}</span>}</h1>
-          <div className="sub">{t("chats.sub")}</div>
         </div>
       </div>
 

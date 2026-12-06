@@ -4,7 +4,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtDate, fmtDateTime } from "../format";
 import { useApi, useDebounced } from "../hooks";
-import { LangSwitch, useI18n } from "../i18n";
+import { LangSelect, LangSwitch, useI18n } from "../i18n";
 import type { Notification, Page } from "../types";
 import { PhoneActions } from "./phone";
 import { Icon } from "./ui";
@@ -15,7 +15,9 @@ export function Layout() {
   const { me, can, logout } = useAuth();
   const { t } = useI18n();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const location = useLocation();
+  const mainRef = useRef<HTMLDivElement>(null);
   const counts = useApi<{ overdue: { total: number } }>(can("customers.view") ? "/reports/dashboard" : null);
   const support = useApi<{ active: number }>(can("support.view") ? "/support/counts" : null);
 
@@ -29,6 +31,19 @@ export function Layout() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // A new page: close the phone menu and start at the top.
+  useEffect(() => {
+    setNavOpen(false);
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
 
   useEffect(() => {
     counts.reload();
@@ -69,10 +84,12 @@ export function Layout() {
   ];
 
   return (
-    <div className="app">
-      <aside className="sidebar">
+    <div className={`app${navOpen ? " nav-open" : ""}`}>
+      <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />
+      <aside className="sidebar" aria-label="Menu">
         <div className="brand">
           <img src="/logo-full-light.png" alt="CORA" />
+          <button className="nav-close" onClick={() => setNavOpen(false)} aria-label={t("common.close")}><Icon name="x" size={18} /></button>
         </div>
         {groups.map((g) => {
           const items = g.items.filter((i) => !i.perm || (Array.isArray(i.perm) ? i.perm.some(can) : can(i.perm)));
@@ -97,13 +114,17 @@ export function Layout() {
           <button className="btn sm dark" onClick={logout}><Icon name="logout" size={14} /> {t("auth.logout")}</button>
         </div>
       </aside>
-      <div className="main">
+      <div className="main" ref={mainRef}>
         <header className="topbar">
-          <button className="search-btn" onClick={() => setSearchOpen(true)}>
-            <Icon name="search" size={16} /> {t("search.placeholder")} <kbd>Ctrl K</kbd>
+          <button className="menu-btn" onClick={() => setNavOpen(true)} aria-label="Menu" aria-expanded={navOpen}>
+            <Icon name="menu" size={20} />
           </button>
-          <div className="spacer" />
+          <span className="topbar-brand"><img className="topbar-mark" src="/logo-mark.png" alt="" /><b>CORA</b></span>
+          <button className="search-btn" onClick={() => setSearchOpen(true)} aria-label={t("search.placeholder")}>
+            <Icon name="search" size={16} /> <span className="search-label">{t("search.placeholder")}</span> <kbd>Ctrl K</kbd>
+          </button>
           <LangSwitch />
+          <LangSelect />
           <NotificationsBell />
         </header>
         <main className="content">

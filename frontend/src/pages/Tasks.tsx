@@ -14,7 +14,6 @@ export default function TasksPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{t("nav.tasks")}</h1>
-          <div className="sub">{t("tasks.sub")}</div>
         </div>
         <select className="input" style={{ width: "auto" }} value={who} onChange={(e) => setWho(e.target.value)}>
           <option value="mine">{t("tasks.mine")}</option>
