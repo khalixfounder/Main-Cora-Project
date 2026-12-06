@@ -323,3 +323,57 @@ h2 { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
 .stars-cell .stars .off { color: var(--border); }
 .toggle-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; }
 .toggle-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary, #1d6fd1); }
+
+/* ------------------------------------------------------------------ payments */
+.pay-kpis { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.pay-kpi {
+  --c: #1d6fd1; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  padding: 18px 20px; border-radius: 18px; border: 1px solid var(--border); background: var(--card); box-shadow: var(--shadow);
+  font: inherit; text-align: left; color: var(--text);
+}
+.pay-kpi::before { content: ""; position: absolute; right: -40px; top: -40px; width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%); pointer-events: none; }
+.pay-kpi-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pay-kpi-head .label { flex: 1; font-size: 13px; font-weight: 650; color: var(--text-2); }
+.pay-kpi-ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); flex: none; }
+.pay-kpi .money-big { font-size: 30px; font-weight: 780; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.pay-kpi .money-mid { font-size: 24px; font-weight: 760; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.pay-kpi .money-more { font-size: 15px; font-weight: 650; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pay-kpi .foot { margin-top: auto; padding-top: 8px; font-size: 12.5px; color: var(--muted); }
+.pay-kpi .n-badge { min-width: 28px; height: 24px; padding: 0 8px; border-radius: 12px; display: inline-grid; place-items: center; font-size: 13px; font-weight: 750; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); }
+.pay-kpi.pending { --c: #f59e0b; cursor: pointer; transition: box-shadow 0.15s, transform 0.15s, border-color 0.15s; }
+.pay-kpi.pending:hover { transform: translateY(-1px); box-shadow: var(--shadow-hover); }
+.pay-kpi.pending.on { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent), var(--shadow-hover); }
+.pay-kpi.done { --c: #10b981; }
+.pay-kpi.income { --c: #2ec5f0; color: #fff; border: 0; background: var(--grad-hero); box-shadow: 0 18px 40px rgba(12, 31, 61, 0.2); }
+.pay-kpi.income::after { content: ""; position: absolute; right: -24px; bottom: -34px; width: 170px; height: 170px; opacity: 0.14; background: url("/logo-mark.png") center / contain no-repeat; pointer-events: none; }
+.pay-kpi.income .label { color: #b9cbea; }
+.pay-kpi.income .pay-kpi-ico { background: rgba(255, 255, 255, 0.12); color: #9fe3f7; }
+.pay-kpi.income .money-more { color: #cfe0f8; }
+.pay-kpi.income .foot { color: #a9bddf; position: relative; z-index: 1; }
+.trend-pill { padding: 3px 9px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+.trend-pill.up { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+.trend-pill.down { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+
+.status-tabs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.status-tab.p-all { --c: #1d6fd1; }
+.status-tab.p-pending { --c: #f59e0b; }
+.status-tab.p-confirmed { --c: #10b981; }
+.status-tab.p-cancelled { --c: #64748b; }
+
+.filters.toolbar .input.date { min-width: 0; width: 138px; }
+.filters.toolbar.pay-toolbar .search-box { flex: 1 1 200px; min-width: 180px; max-width: 280px; }
+.pay-toolbar { flex-wrap: wrap; }
+.filters.toolbar.pay-toolbar select.input { min-width: 140px; }
+.pay-toolbar .seg { height: 40px; align-items: center; }
+.pay-table .amount { font-size: 15.5px; font-weight: 750; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.pay-table tr.pay-cancelled .amount { color: var(--muted); text-decoration: line-through; }
+.pay-table tr.pay-pending td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+.pay-table .note { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.method { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 650; background: #f1f4f9; color: var(--text-2); }
+.method.m-bitopay { background: #eef3fb; color: #1d6fd1; }
+.method.m-atmos { background: #f3effd; color: #7c3aed; }
+.row-actions { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.icon-x { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border); background: #fff; color: var(--muted); display: grid; place-items: center; cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+.icon-x:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: #fff5f6; }
+@media (max-width: 1100px) { .pay-kpis { grid-template-columns: 1fr 1fr; } .pay-kpi.income { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .pay-kpis, .status-tabs.four { grid-template-columns: 1fr 1fr; } }

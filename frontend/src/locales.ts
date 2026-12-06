@@ -862,6 +862,26 @@ const T: Record<string, Row> = {
   ],
   "err.not_a_bot_lead": ["Bu lid botdan kelmagan", "Ин лид аз бот наомадааст", "Этот лид пришёл не из бота", "This lead did not come from the bot"],
 
+  // ------------------------------------------------------------- payments page
+  "payments.month": ["Bu oy tushum", "Даромади ин моҳ", "Поступления за месяц", "Income this month"],
+  "payments.prevMonth": ["o'tgan oy", "моҳи гузашта", "прошлый месяц", "last month"],
+  "payments.waiting": ["Tasdiq kutmoqda", "Интизори тасдиқ", "Ждут подтверждения", "Awaiting confirmation"],
+  "payments.waiting.hint": ["Bosing — faqat shularni ko'rish", "Пахш кунед — танҳо инҳоро дидан", "Нажмите, чтобы показать только их", "Click to show only these"],
+  "payments.waiting.none": ["Hammasi tasdiqlangan", "Ҳама тасдиқ шудааст", "Всё подтверждено", "Everything is confirmed"],
+  "payments.confirmedSum": ["Tasdiqlangan tushum", "Даромади тасдиқшуда", "Подтверждённые поступления", "Confirmed income"],
+  "payments.allTime": ["Butun davr", "Тамоми давра", "За всё время", "All time"],
+  "payments.search": ["Nomi, telefon, izoh…", "Ном, телефон, шарҳ…", "Название, телефон…", "Name, phone, note…"],
+  "payments.empty.first": ["Ustanovka sahifasida «To'lov qabul qilish» bosilganda to'lovlar shu yerda ko'rinadi", "Пардохтҳо ҳангоми пахши «Қабули пардохт» дар саҳифаи насб дар ин ҷо пайдо мешаванд", "Платежи появятся здесь, когда на странице установки нажмут «Принять оплату»", "Payments show up here once someone records one on an installation"],
+  "payments.n.one": ["{n} ta to'lov", "{n} пардохт", "{n} платёж", "{n} payment"],
+  "payments.n.few": ["{n} ta to'lov", "{n} пардохт", "{n} платежа", "{n} payments"],
+  "payments.n.many": ["{n} ta to'lov", "{n} пардохт", "{n} платежей", "{n} payments"],
+  "payments.n.other": ["{n} ta to'lov", "{n} пардохт", "{n} платежа", "{n} payments"],
+  "period.all": ["Hammasi", "Ҳама", "Всё", "All"],
+  "period.today": ["Bugun", "Имрӯз", "Сегодня", "Today"],
+  "period.7d": ["7 kun", "7 рӯз", "7 дней", "7 days"],
+  "period.month": ["Shu oy", "Ин моҳ", "Этот месяц", "This month"],
+  "period.prev": ["O'tgan oy", "Моҳи гузашта", "Прошлый месяц", "Last month"],
+
   // ------------------------------------------------------------------ errors
   "err.generic": ["Xatolik yuz berdi", "Хатогӣ рух дод", "Произошла ошибка", "Something went wrong"],
   "err.http": ["Server xatosi ({status})", "Хатои сервер ({status})", "Ошибка сервера ({status})", "Server error ({status})"],

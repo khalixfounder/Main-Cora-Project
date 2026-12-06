@@ -248,3 +248,22 @@ async def test_tariff_prices_per_currency_and_usd_payment(client, admin):
     assert dash["mrr"] == {"USD": "28.33"}
     bad = await client.post(f"/customers/{c['id']}/payments", json={"amount": "1", "currency": "EUR"}, headers=headers)
     assert bad.status_code == 422
+
+
+async def test_payments_summary_and_search(client, admin):
+    _, h = admin
+    a = (await client.post("/customers", json={"business_name": "Navruz Market"}, headers=h)).json()
+    b = (await client.post("/customers", json={"business_name": "Bahor Dorixona"}, headers=h)).json()
+    await client.post(f"/customers/{a['id']}/payments", json={"amount": "500", "confirm": True}, headers=h)
+    await client.post(f"/customers/{b['id']}/payments", json={"amount": "200"}, headers=h)
+
+    summary = (await client.get("/payments/summary", headers=h)).json()
+    assert summary["counts"] == {"pending": 1, "confirmed": 1, "cancelled": 0}
+    assert summary["sums"]["confirmed"] == {"TJS": "500.00"}
+    assert summary["sums"]["pending"] == {"TJS": "200.00"}
+    assert summary["month"]["sums"] == {"TJS": "500.00"} and summary["month"]["count"] == 1
+
+    found = (await client.get("/payments", params={"q": "bahor"}, headers=h)).json()
+    assert [p["customer_name"] for p in found["items"]] == ["Bahor Dorixona"]
+    only = (await client.get("/payments/summary", params={"q": "navruz"}, headers=h)).json()
+    assert only["counts"]["pending"] == 0 and only["counts"]["confirmed"] == 1

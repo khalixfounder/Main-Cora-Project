@@ -1,12 +1,14 @@
 import csv
 import io
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, require, scope_filter
 from app.core.errors import BusinessRuleError, NotFound, PermissionDenied
@@ -394,6 +396,70 @@ async def create_payment(
 # ----------------------------------------------------------------- payments
 
 
+def _payment_filters(principal: Principal, provider: str | None, customer_id: int | None,
+                     paid_from: datetime | None, paid_to: datetime | None, q: str | None) -> list:
+    """Filters shared by the payment list and its summary (everything except status)."""
+    where = [scope_filter(principal, "payments.view", Customer.attached_user_id, Customer.region)]
+    if provider:
+        where.append(Payment.provider == provider)
+    if customer_id:
+        where.append(Payment.customer_id == customer_id)
+    if paid_from:
+        where.append(func.coalesce(Payment.paid_at, Payment.created_at) >= paid_from)
+    if paid_to:
+        where.append(func.coalesce(Payment.paid_at, Payment.created_at) < paid_to)
+    if q and q.strip():
+        pattern = like(q.strip())
+        where.append(or_(Customer.business_name.ilike(pattern), Customer.phone.ilike(pattern), Payment.note.ilike(pattern)))
+    return where
+
+
+@payments_router.get("/summary")
+async def payments_summary(
+    provider: s.Provider | None = None,
+    customer_id: int | None = None,
+    paid_from: datetime | None = None,
+    paid_to: datetime | None = None,
+    q: str | None = Query(None, max_length=200),
+    principal: Principal = Depends(require("payments.view")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Counts and sums per status for the current filters, and this month's confirmed income."""
+    where = _payment_filters(principal, provider, customer_id, paid_from, paid_to, q)
+    rows = (await session.execute(
+        select(Payment.status, Payment.currency, func.count(), func.sum(Payment.amount))
+        .join(Customer, Customer.id == Payment.customer_id).where(*where)
+        .group_by(Payment.status, Payment.currency)
+    )).all()
+    counts = {"pending": 0, "confirmed": 0, "cancelled": 0}
+    sums: dict[str, dict[str, str]] = {"pending": {}, "confirmed": {}, "cancelled": {}}
+    for st, cur, n, total in rows:
+        counts[st] = counts.get(st, 0) + n
+        sums.setdefault(st, {})[cur] = str(total or 0)
+
+    tz = ZoneInfo(get_settings().timezone)
+    now = datetime.now(tz)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    prev_start = (month_start - timedelta(days=1)).replace(day=1)
+    scope = [scope_filter(principal, "payments.view", Customer.attached_user_id, Customer.region),
+             Payment.status == "confirmed"]
+    paid = func.coalesce(Payment.paid_at, Payment.created_at)
+
+    async def income(start: datetime, end: datetime) -> tuple[dict[str, str], int]:
+        res = (await session.execute(
+            select(Payment.currency, func.count(), func.sum(Payment.amount))
+            .join(Customer, Customer.id == Payment.customer_id)
+            .where(*scope, paid >= start, paid < end).group_by(Payment.currency)
+        )).all()
+        return {cur: str(total or 0) for cur, _, total in res}, sum(n for _, n, _ in res)
+
+    month, month_n = await income(month_start, now + timedelta(minutes=1))
+    prev, prev_n = await income(prev_start, month_start)
+    return {"counts": counts, "sums": sums,
+            "month": {"sums": month, "count": month_n, "start": month_start.isoformat()},
+            "prev_month": {"sums": prev, "count": prev_n}}
+
+
 @payments_router.get("", response_model=Page[s.PaymentOut])
 async def list_payments(
     status: str | None = Query(None, pattern="^(pending|confirmed|cancelled)$"),
@@ -401,6 +467,7 @@ async def list_payments(
     customer_id: int | None = None,
     paid_from: datetime | None = None,
     paid_to: datetime | None = None,
+    q: str | None = Query(None, max_length=200),
     page: Pagination = Depends(),
     principal: Principal = Depends(require("payments.view")),
     session: AsyncSession = Depends(get_session),
@@ -408,19 +475,11 @@ async def list_payments(
     stmt = (
         select(Payment, Customer.business_name)
         .join(Customer, Customer.id == Payment.customer_id)
-        .where(scope_filter(principal, "payments.view", Customer.attached_user_id, Customer.region))
+        .where(*_payment_filters(principal, provider, customer_id, paid_from, paid_to, q))
         .order_by(Payment.id.desc())
     )
     if status:
         stmt = stmt.where(Payment.status == status)
-    if provider:
-        stmt = stmt.where(Payment.provider == provider)
-    if customer_id:
-        stmt = stmt.where(Payment.customer_id == customer_id)
-    if paid_from:
-        stmt = stmt.where(Payment.paid_at >= paid_from)
-    if paid_to:
-        stmt = stmt.where(Payment.paid_at < paid_to)
     total = await session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
     rows = (await session.execute(stmt.limit(page.limit).offset(page.offset))).all()
     items = [s.PaymentOut.model_validate(p).model_copy(update={"customer_name": name}) for p, name in rows]
