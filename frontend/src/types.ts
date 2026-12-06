@@ -163,6 +163,42 @@ export type BotInfo = {
   language?: string | null;
   channel?: string | null;
   manager?: string | null;
+  warehouses?: number | null;
+  sku_count?: number | string | null;
+  decision_maker?: string | null;
+  maturity?: number | null;
+  psycho?: string | null;
+  base_gain?: string | null;
+  sector?: string | null;
+  city?: string | null;
+  instagram?: string | null;
+  lead_status?: string | null;
+  kind?: string | null;
+};
+
+export type BotMessage = { id: number; role: string; text: string; sent_at: string };
+
+export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
+
+export type SupportTicket = {
+  id: number;
+  conversation_id: string;
+  title: string;
+  contact_name: string | null;
+  phone: string | null;
+  channel: string | null;
+  problem: string | null;
+  status: TicketStatus;
+  responsible_id: number | null;
+  customer_id: number | null;
+  customer_name: string | null;
+  manager_name: string | null;
+  conversation_url: string | null;
+  extra: { bot?: BotInfo };
+  resolved_at: string | null;
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type LeadEvent = { id: number; lead_id: number; type: string; actor_id: number | null; payload: Record<string, any>; created_at: string };

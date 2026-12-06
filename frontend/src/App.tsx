@@ -16,6 +16,7 @@ import PaymentsPage from "./pages/Payments";
 import ReportsPage from "./pages/Reports";
 import RolesPage from "./pages/Roles";
 import SettingsPage from "./pages/Settings";
+import SupportPage, { SupportDetailPage } from "./pages/Support";
 import TasksPage from "./pages/Tasks";
 import TeamPage from "./pages/Team";
 
@@ -52,6 +53,8 @@ export default function App() {
         <Route path="leads" element={<Guard perm="leads.view"><LeadsPage /></Guard>} />
         <Route path="leads/:id" element={<Guard perm="leads.view"><LeadDetailPage /></Guard>} />
         <Route path="tasks" element={<Guard perm="tasks.view"><TasksPage /></Guard>} />
+        <Route path="support" element={<Guard perm="support.view"><SupportPage /></Guard>} />
+        <Route path="support/:id" element={<Guard perm="support.view"><SupportDetailPage /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><ReportsPage /></Guard>} />
         <Route path="team" element={<Guard perm="users.view"><TeamPage /></Guard>} />
         <Route path="roles" element={<Guard perm="roles.manage"><RolesPage /></Guard>} />

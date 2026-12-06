@@ -16,6 +16,7 @@ export function Layout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const location = useLocation();
   const counts = useApi<{ overdue: { total: number } }>(can("customers.view") ? "/reports/dashboard" : null);
+  const support = useApi<{ active: number }>(can("support.view") ? "/support/counts" : null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -30,6 +31,7 @@ export function Layout() {
 
   useEffect(() => {
     counts.reload();
+    support.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
@@ -48,6 +50,7 @@ export function Layout() {
       items: [
         { to: "/leads", label: t("nav.leads"), icon: "funnel", perm: "leads.view" },
         { to: "/tasks", label: t("nav.tasks"), icon: "check", perm: "tasks.view" },
+        { to: "/support", label: t("nav.support"), icon: "lifebuoy", perm: "support.view", badge: support.data?.active },
       ],
     },
     {
@@ -214,6 +217,7 @@ function NotificationsBell() {
     if (n.entity_type === "customer" && n.entity_id) navigate(`/installations/${n.entity_id}`);
     else if (n.entity_type === "lead" && n.entity_id) navigate(`/leads/${n.entity_id}`);
     else if (n.entity_type === "task") navigate(`/tasks`);
+    else if (n.entity_type === "support" && n.entity_id) navigate(`/support/${n.entity_id}`);
   };
 
   const readAll = async () => {

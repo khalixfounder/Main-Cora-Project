@@ -1,9 +1,15 @@
 """Cora AI Telegram bot -> Cora Hub.
 
-The bot (github.com/khalixfounder/Cora_tj_bot) sends every lead event to its
+The bot (github.com/khalixfounder/Cora_tj_bot) sends everything to its
 universal webhook (`CRM_WEBHOOK_URL`) as JSON signed with HMAC-SHA256
-(`X-Cora-Signature: sha256=<hex>`). Each bot conversation becomes one lead
-here; later events for the same conversation update that lead.
+(`X-Cora-Signature: sha256=<hex>`):
+
+- lead events: a sales conversation becomes one lead, a "🆘 Muammo" problem
+  report (`kind: support`) becomes one support ticket; later events update it;
+- `lead.message`: each new line of a conversation (chat history);
+- `bot.notice`: every alert the bot sent to the managers' Telegram chats.
+
+Bot alerts go to the responsible admin and to every superadmin.
 """
 
 import hashlib
@@ -12,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import utcnow
@@ -19,12 +26,13 @@ from app.modules.audit.service import record, snapshot
 from app.modules.auth.models import User
 from app.modules.crm.models import Lead, Task
 from app.modules.crm.service import add_event, apply_stage, change_stage, default_pipeline, first_stage
-from app.modules.integrations.models import IntegrationEvent
-from app.modules.notifications.service import notify
+from app.modules.customers.models import Customer
+from app.modules.integrations.models import BotMessage, IntegrationEvent
+from app.modules.notifications.service import notify, notify_many
 from app.modules.settings.service import get_value
+from app.modules.support.models import SupportTicket
 
 SOURCE = "cora_bot"
-CREATE_EVENTS = {"lead.reported", "lead.handoff"}
 CHANNEL_SOURCES = {"telegram", "instagram", "messenger"}
 # Once a manager has picked the lead up in the bot, the "call them" reminder is done.
 CALL_DONE_EVENTS = {"lead.claimed", "lead.contacted", "lead.done", "lead.won", "lead.lost", "lead.rejected"}
@@ -79,13 +87,80 @@ def _summary(payload: dict) -> dict:
         "branches": audit.get("branches"),
         "employees": audit.get("employees"),
         "current_system": audit.get("current_system"),
+        "warehouses": audit.get("warehouses"),
+        "sku_count": audit.get("sku_count"),
+        "decision_maker": audit.get("decision_maker"),
+        "maturity": audit.get("maturity_index"),
+        "goal_confirmed": audit.get("goal_confirmed"),
+        "psycho": audit.get("psycho"),
         "annual_loss": audit.get("annual_loss_somoni_display"),
+        "base_gain": audit.get("base_gain_somoni_display"),
+        "sector": (payload.get("customer") or {}).get("sector"),
+        "city": (payload.get("customer") or {}).get("city"),
+        "instagram": (payload.get("customer") or {}).get("instagram_url"),
+        "lead_status": payload.get("lead_status"),
+        "kind": payload.get("kind") or "lead",
         "demo": cal.get("demo_text"),
         "demo_iso": cal.get("demo_iso"),
         "language": (payload.get("customer") or {}).get("language"),
         "channel": (payload.get("customer") or {}).get("channel"),
         "manager": manager.get("name"),
     }
+
+
+async def _recipients(session: AsyncSession, primary_id: int | None) -> list[int]:
+    """The responsible admin plus every active superadmin: the owner sees everything."""
+    ids = set(await session.scalars(select(User.id).where(User.is_active.is_(True), User.is_superadmin.is_(True))))
+    if primary_id:
+        ids.add(primary_id)
+    return sorted(ids)
+
+
+async def _user_by_tg(session: AsyncSession, manager: Any) -> User | None:
+    """The Hub admin whose Telegram ID is the manager who acted in the bot."""
+    try:
+        tg_id = int((manager or {}).get("id"))
+    except (TypeError, ValueError):
+        return None
+    return await session.scalar(select(User).where(User.tg_id == tg_id, User.is_active.is_(True)))
+
+
+def _epoch(value: Any) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(float(value), tz=timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+async def _store_messages(session: AsyncSession, conversation_id: str, messages: list) -> datetime | None:
+    """Chat history, each line once however often the bot sends it. Returns the newest time."""
+    newest = None
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        text = _clip(m.get("text"), 4000)
+        role = _clip(m.get("role"), 16) or "user"
+        if not text:
+            continue
+        sent_at = _epoch(m.get("ts")) or utcnow()
+        digest = hashlib.sha1(f"{role}|{m.get('ts')}|{text}".encode()).hexdigest()[:32]
+        await session.execute(
+            insert(BotMessage).values(conversation_id=conversation_id, role=role, text=text, sent_at=sent_at, digest=digest)
+            .on_conflict_do_nothing(constraint="uq_bot_messages_digest")
+        )
+        newest = max(newest, sent_at) if newest else sent_at
+    return newest
+
+
+async def _assign_from_bot(session: AsyncSession, lead: Lead, manager: Any) -> None:
+    """A manager took the lead in the bot: it becomes theirs here too (matched by Telegram ID)."""
+    user = await _user_by_tg(session, manager)
+    if user is None or user.id == lead.responsible_id:
+        return
+    add_event(session, lead, "responsible_changed", None, from_user_id=lead.responsible_id, to_user_id=user.id, via=SOURCE)
+    lead.responsible_id = user.id
+    await notify(session, user_id=user.id, type="lead.assigned", title=f"Вам назначен лид: {lead.title}",
+                 params={"name": lead.title}, entity_type="lead", entity_id=lead.id)
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -227,8 +302,8 @@ async def handle_bot_event(session: AsyncSession, event: str, payload: dict) -> 
                   responsible_id=responsible_id, via="cora_bot")
         record(session, actor_id=None, action="lead.create", entity=lead, after=snapshot(lead),
                meta={"source": SOURCE, "event": event})
-        await notify(
-            session, user_id=responsible_id, type="lead.new", title=f"Новый лид из бота: {lead.title}",
+        await notify_many(
+            session, await _recipients(session, responsible_id), type="lead.new", title=f"Новый лид из бота: {lead.title}",
             body=f"Cora bot · {summary.get('tier') or '?'}",
             params={"name": lead.title, "source": lead.source, "region": lead.region or ""},
             entity_type="lead", entity_id=lead.id,
@@ -251,12 +326,15 @@ async def handle_bot_event(session: AsyncSession, event: str, payload: dict) -> 
     add_event(session, lead, "bot", None, event=event, tier=summary.get("tier"), score=summary.get("score"),
               manager=summary.get("manager"), demo=summary.get("demo"))
 
+    if event == "lead.claimed":
+        await _assign_from_bot(session, lead, payload.get("manager"))
     _notes(session, lead, payload)
     await _reminders(session, lead, event, payload)
 
     if event == "lead.handoff" and not created:
-        await notify(
-            session, user_id=lead.responsible_id, type="bot.handoff", title=f"Клиент просит оператора: {lead.title}",
+        await notify_many(
+            session, await _recipients(session, lead.responsible_id), type="bot.handoff",
+            title=f"Клиент просит оператора: {lead.title}",
             params={"name": lead.title}, entity_type="lead", entity_id=lead.id,
         )
     if event in ("lead.won", "lead.lost", "lead.rejected"):
@@ -266,13 +344,141 @@ async def handle_bot_event(session: AsyncSession, event: str, payload: dict) -> 
     return lead, created
 
 
+# ------------------------------------------------------------------ support tickets
+TICKET_STATUS_BY_EVENT = {
+    "lead.claimed": "in_progress",
+    "lead.contacted": "resolved",
+    "lead.done": "resolved",
+    "lead.won": "resolved",
+    "lead.rejected": "closed",
+    "lead.lost": "closed",
+}
+
+
+async def handle_ticket(session: AsyncSession, event: str, payload: dict) -> tuple[SupportTicket | None, bool]:
+    conversation_id = _clip(payload.get("conversation_id"), 64)
+    if not conversation_id:
+        return None, False
+    customer = payload.get("customer") or {}
+    phone = _clip(customer.get("phone"), 32)
+    problem = _clip((payload.get("problem") or {}).get("text"), 4000)
+    summary = _summary(payload)
+    manager_user = await _user_by_tg(session, payload.get("manager"))
+    ticket = await session.scalar(
+        select(SupportTicket).where(SupportTicket.conversation_id == conversation_id).with_for_update()
+    )
+    created = False
+    if ticket is None:
+        responsible_id = manager_user.id if manager_user else await _responsible(session)
+        customer_id = None
+        if phone:
+            customer_id = await session.scalar(
+                select(Customer.id).where(Customer.phone == phone, Customer.archived_at.is_(None)).order_by(Customer.id.desc())
+            )
+        title = (
+            _clip(customer.get("business_name"), 200) or _clip(customer.get("name"), 200) or phone or f"#{conversation_id}"
+        )
+        ticket = SupportTicket(
+            conversation_id=conversation_id, title=title, contact_name=_clip(customer.get("name"), 200), phone=phone,
+            channel=_clip(customer.get("channel"), 32), problem=problem, status="open", responsible_id=responsible_id,
+            customer_id=customer_id, manager_name=_clip((payload.get("manager") or {}).get("name"), 200),
+            conversation_url=_clip(payload.get("conversation_url"), 300), extra={"bot": summary},
+        )
+        session.add(ticket)
+        await session.flush()
+        created = True
+        record(session, actor_id=None, action="support.create", entity=ticket, after=snapshot(ticket),
+               meta={"source": SOURCE, "event": event})
+        await notify_many(
+            session, await _recipients(session, responsible_id), type="support.new", title=f"Muammo: {title}",
+            body=(problem or "")[:300] or None, params={"name": title, "problem": (problem or "")[:200]},
+            entity_type="support", entity_id=ticket.id,
+        )
+    else:
+        if problem:
+            ticket.problem = problem
+        if phone and not ticket.phone:
+            ticket.phone = phone
+        bot = dict((ticket.extra or {}).get("bot") or {})
+        bot.update({k: v for k, v in summary.items() if v not in (None, [], "")})
+        ticket.extra = {**(ticket.extra or {}), "bot": bot}
+        name = _clip((payload.get("manager") or {}).get("name"), 200)
+        if name:
+            ticket.manager_name = name
+
+    if event == "lead.claimed" and manager_user is not None:
+        ticket.responsible_id = manager_user.id
+    new_status = TICKET_STATUS_BY_EVENT.get(event)
+    if event == "lead.handoff" and not created and ticket.status in ("resolved", "closed"):
+        new_status = "open"  # the customer came back with the problem: reopened
+        await notify_many(
+            session, await _recipients(session, ticket.responsible_id), type="support.reopened",
+            title=f"Muammo qayta ochildi: {ticket.title}", params={"name": ticket.title},
+            entity_type="support", entity_id=ticket.id,
+        )
+    if new_status and new_status != ticket.status:
+        ticket.status = new_status
+        ticket.resolved_at = utcnow() if new_status in ("resolved", "closed") else None
+    await _store_messages(session, conversation_id, payload.get("transcript") or [])
+    return ticket, created
+
+
+# ------------------------------------------------------------------ chat lines and alerts
+async def _targets(session: AsyncSession, conversation_id: str | None) -> tuple[Lead | None, SupportTicket | None]:
+    if not conversation_id:
+        return None, None
+    lead = await session.scalar(select(Lead).where(Lead.external_source == SOURCE, Lead.external_id == conversation_id))
+    ticket = await session.scalar(select(SupportTicket).where(SupportTicket.conversation_id == conversation_id))
+    return lead, ticket
+
+
+async def handle_message(session: AsyncSession, payload: dict) -> None:
+    conversation_id = _clip(payload.get("conversation_id"), 64)
+    if not conversation_id:
+        return
+    newest = await _store_messages(session, conversation_id, [payload.get("message") or {}])
+    lead, ticket = await _targets(session, conversation_id)
+    if newest and ticket is not None:
+        ticket.last_message_at = newest
+    if newest and lead is not None:
+        lead.last_touch_at = newest
+
+
+async def handle_notice(session: AsyncSession, payload: dict) -> None:
+    text = _clip((payload.get("notice") or {}).get("text"), 1500)
+    if not text:
+        return
+    lead, ticket = await _targets(session, _clip(payload.get("conversation_id"), 64))
+    primary = (ticket.responsible_id if ticket else None) or (lead.responsible_id if lead else None) \
+        or await _responsible(session)
+    first, _, rest = text.partition("\n")
+    entity = ("support", ticket.id) if ticket else ("lead", lead.id) if lead else (None, None)
+    await notify_many(
+        session, await _recipients(session, primary), type="bot.notice", title=first[:200],
+        body=_clip(rest, 1000), entity_type=entity[0], entity_id=entity[1],
+    )
+
+
 async def receive(session: AsyncSession, event: str, payload: dict) -> dict:
     key = _clip(payload.get("idempotency_key"), 200) or f"{SOURCE}:{event}:{payload.get('conversation_id')}"
     seen = await session.scalar(select(IntegrationEvent).where(IntegrationEvent.idempotency_key == key))
     if seen is not None:
         return {"ok": True, "duplicate": True, "lead_id": seen.lead_id}
-    lead, created = await handle_bot_event(session, event, payload)
+    result: dict = {"ok": True}
+    lead = None
+    if event == "lead.message":
+        await handle_message(session, payload)
+    elif event == "bot.notice":
+        await handle_notice(session, payload)
+    elif payload.get("kind") == "support":
+        ticket, created = await handle_ticket(session, event, payload)
+        result.update(ticket_id=ticket.id if ticket else None, created=created)
+    else:
+        lead, created = await handle_bot_event(session, event, payload)
+        if lead is not None:
+            await _store_messages(session, lead.external_id, payload.get("transcript") or [])
+        result.update(lead_id=lead.id if lead else None, created=created)
     session.add(IntegrationEvent(source=SOURCE, idempotency_key=key, event=event, payload=payload,
                                  lead_id=lead.id if lead else None))
     await session.commit()
-    return {"ok": True, "lead_id": lead.id if lead else None, "created": created}
+    return result

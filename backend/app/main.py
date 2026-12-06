@@ -19,6 +19,7 @@ from app.modules.notifications.router import router as notifications_router
 from app.modules.reports.router import router as reports_router
 from app.modules.search.router import router as search_router
 from app.modules.settings.router import router as settings_router
+from app.modules.support.router import router as support_router
 
 
 @asynccontextmanager
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
         auth_router, users_router, teams_router, roles_router, audit_router, settings_router,
         notifications_router, pipelines_router, leads_router, tasks_router, customers_router,
         payments_router, tariffs_router, reports_router, search_router, export_router, integrations_router,
+        support_router,
     ):
         api.include_router(r)
     app.include_router(api)

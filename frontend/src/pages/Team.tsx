@@ -62,7 +62,7 @@ function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[
             {settings?.regions.map((r) => <option key={r}>{r}</option>)}
           </select>
         </Field>
-        <Field label={t("f.tgId")}><input className="input" value={f.tg_id} onChange={set("tg_id")} inputMode="numeric" /></Field>
+        <Field label={t("f.tgId")} hint={t("f.tgId.hint")}><input className="input" value={f.tg_id} onChange={set("tg_id")} inputMode="numeric" /></Field>
         {can("roles.manage") && (
           <div className="field full">
             <span>{t("nav.roles")}</span>

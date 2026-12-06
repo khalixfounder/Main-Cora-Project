@@ -5,12 +5,13 @@ from app.modules.audit.models import AuditLog
 from app.modules.auth.models import Permission, RefreshToken, Role, RolePermission, Team, User, UserRole
 from app.modules.crm.models import Lead, LeadEvent, Pipeline, PipelineStage, Task
 from app.modules.customers.models import Customer, Payment, Subscription, Tariff
-from app.modules.integrations.models import IntegrationEvent
+from app.modules.integrations.models import BotMessage, IntegrationEvent
 from app.modules.notifications.models import Notification
 from app.modules.settings.models import SystemSetting
+from app.modules.support.models import SupportTicket
 
 __all__ = [
     "Base", "AuditLog", "Permission", "RefreshToken", "Role", "RolePermission", "Team", "User", "UserRole",
     "Lead", "LeadEvent", "Pipeline", "PipelineStage", "Task", "Customer", "Payment", "Subscription", "Tariff",
-    "Notification", "SystemSetting", "IntegrationEvent",
+    "Notification", "SystemSetting", "IntegrationEvent", "BotMessage", "SupportTicket",
 ]

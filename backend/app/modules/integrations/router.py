@@ -9,11 +9,13 @@ from app.core.db import get_session
 from app.core.deps import Principal, require
 from app.core.errors import AppError, AuthError
 from app.modules.integrations import service
-from app.modules.integrations.models import IntegrationEvent
+from app.modules.crm.service import get_lead_scoped
+from app.modules.integrations.models import BotMessage, IntegrationEvent
+from app.modules.support.schemas import MessageOut
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
-MAX_BODY = 256 * 1024
+MAX_BODY = 1024 * 1024  # a lead event carries the chat history
 
 
 class IntegrationDisabled(AppError):
@@ -58,3 +60,19 @@ async def bot_status(
         "events_received": total or 0,
         "last_event_at": last,
     }
+
+
+@router.get("/bot/leads/{lead_id}/messages", response_model=list[MessageOut])
+async def lead_messages(
+    lead_id: int,
+    principal: Principal = Depends(require("leads.view")),
+    session: AsyncSession = Depends(get_session),
+):
+    """The bot conversation behind a lead, oldest first."""
+    lead = await get_lead_scoped(session, principal, lead_id, "leads.view")
+    if not lead.external_id or lead.external_source != service.SOURCE:
+        return []
+    rows = await session.scalars(
+        select(BotMessage).where(BotMessage.conversation_id == lead.external_id).order_by(BotMessage.sent_at, BotMessage.id).limit(500)
+    )
+    return list(rows)

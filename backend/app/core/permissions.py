@@ -33,6 +33,9 @@ PERMISSIONS: dict[str, str] = {
     "payments.create": "To'lov kiritish",
     "payments.confirm": "To'lovni tasdiqlash yoki bekor qilish",
     "tariffs.manage": "Tariflarni boshqarish",
+    # Support (Cora AI bot problem reports)
+    "support.view": "Muammolarni (support) ko'rish",
+    "support.manage": "Muammoni olish, yopish va topshirish",
     # M10 / M11
     "reports.view": "Hisobotlarni ko'rish",
     "export.data": "Ma'lumotni eksport qilish",
@@ -45,6 +48,7 @@ SCOPED_PERMISSIONS = {
     "tasks.view", "tasks.manage",
     "customers.view", "customers.edit", "customers.archive",
     "payments.view", "payments.create",
+    "support.view", "support.manage",
 }
 
 
@@ -55,6 +59,18 @@ def _all(scope: str = "all") -> dict[str, str]:
 # TZ 4: default roles; open question 2 (team composition) is still unanswered,
 # so these are a starting point the Superadmin edits in the UI.
 DEFAULT_ROLES: dict[str, dict] = {
+    # Every admin works with what is assigned to them; the Superadmin sees everything.
+    "admin": {
+        "name": "Admin",
+        "permissions": {
+            "leads.view": "own", "leads.create": "all", "leads.edit": "own", "leads.convert": "own",
+            "tasks.view": "own", "tasks.manage": "own",
+            "customers.view": "own", "customers.create": "all", "customers.edit": "own",
+            "payments.view": "own", "payments.create": "own",
+            "support.view": "own", "support.manage": "own",
+            "users.view": "all",
+        },
+    },
     "manager": {
         "name": "Руководитель",
         "permissions": {
@@ -82,6 +98,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         "permissions": {
             "customers.view": "all", "payments.view": "all", "leads.view": "all",
             "tasks.view": "own", "tasks.manage": "own", "users.view": "all",
+            "support.view": "all", "support.manage": "all",
         },
     },
     "finance": {

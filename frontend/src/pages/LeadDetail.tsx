@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { ChatCard } from "../components/chat";
 import { TaskList } from "../components/tasks";
 import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
 import { fmtDateTime, sourceLabel } from "../format";
@@ -12,18 +13,34 @@ import { LeadForm } from "./Leads";
 
 const NOTE_KINDS = ["note", "call", "meeting", "message"] as const;
 
+/** Bot codes like "cash_control" or "500_1500" read as words and ranges. */
+function pretty(v: string | null | undefined): string | null | undefined {
+  if (!v || /^https?:/.test(v)) return v;
+  return v.replace(/^(\$?\d[\d ]*)_(\d)/, "$1–$2").replace(/_/g, " ");
+}
+
 function BotCard({ bot }: { bot: BotInfo }) {
   const { t } = useI18n();
   const rows: [string, string | null | undefined][] = [
+    [t("bot.system"), bot.current_system],
+    [t("bot.sector"), bot.sector],
+    [t("bot.city"), bot.city],
     [t("bot.budget"), bot.budget_exact_usd ? `$${bot.budget_exact_usd}` : bot.budget_usd ? `$${bot.budget_usd}` : null],
     [t("bot.package"), bot.package],
     [t("bot.modules"), bot.modules?.join(", ")],
     [t("bot.pains"), bot.pains?.join(", ")],
     [t("bot.goal"), bot.goal],
-    [t("bot.system"), bot.current_system],
+    [t("bot.urgency"), bot.urgency],
+    [t("bot.decision"), bot.decision_maker],
     [t("bot.branches"), bot.branches != null ? String(bot.branches) : null],
     [t("bot.employees"), bot.employees != null ? String(bot.employees) : null],
+    [t("bot.warehouses"), bot.warehouses != null ? String(bot.warehouses) : null],
+    [t("bot.sku"), bot.sku_count != null ? String(bot.sku_count) : null],
+    [t("bot.maturity"), bot.maturity != null ? `${bot.maturity}/100` : null],
     [t("bot.loss"), bot.annual_loss],
+    [t("bot.gain"), bot.base_gain],
+    [t("bot.psycho"), bot.psycho],
+    [t("bot.instagram"), bot.instagram],
     [t("bot.demo"), bot.demo],
     [t("bot.manager"), bot.manager],
   ];
@@ -43,7 +60,7 @@ function BotCard({ bot }: { bot: BotInfo }) {
         </div>
       )}
       <dl className="kv">
-        {rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
+        {rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{pretty(v)}</dd></Fragment>)}
       </dl>
       {bot.conversation_url && (
         <a className="btn sm" style={{ marginTop: 12 }} href={bot.conversation_url} target="_blank" rel="noreferrer">
@@ -155,6 +172,7 @@ export default function LeadDetailPage() {
             </ul>
           </div>
 
+          {l.external_source === "cora_bot" && <ChatCard path={`/integrations/bot/leads/${l.id}/messages`} />}
           {can("tasks.view") && <TaskList leadId={l.id} title={t("nav.tasks")} />}
         </div>
 

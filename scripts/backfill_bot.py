@@ -1,4 +1,4 @@
-"""One-off: send every past Cora bot lead (with a phone) to Cora Hub.
+"""One-off: send every past Cora bot lead (with a phone) and its chat history to Cora Hub.
 
 Run with the bot's own venv from the bot folder:
   .venv/bin/python backfill_bot.py [--send]
@@ -32,7 +32,7 @@ if not send:
 if not url or not secret:
     sys.exit("CRM_WEBHOOK_URL / CRM_WEBHOOK_SECRET are not set in the bot .env")
 
-ok = dup = fail = 0
+ok = dup = fail = msgs = 0
 with httpx.Client(timeout=20) as client:
     for r in rows:
         cv = store.conv(r["id"])
@@ -59,4 +59,16 @@ with httpx.Client(timeout=20) as client:
                 dup += 1
             else:
                 ok += 1
-print(f"sent: {ok}, already there: {dup}, failed: {fail}")
+        # chat history, line by line, with the same keys the live bot uses (never doubled)
+        for m in store.transcript(cv["id"], limit=1000):
+            ts = float(m["ts"] or 0)
+            payload = {"event": "lead.message", "conversation_id": cv["id"],
+                       "idempotency_key": f"cora-msg-{cv['id']}-{m['role']}-{int(ts * 1000)}",
+                       "message": {"role": m["role"], "text": (m["text"] or "")[:2000], "ts": ts}}
+            body = json.dumps(payload, ensure_ascii=False, default=str).encode()
+            res = client.post(url, content=body, headers={
+                "Content-Type": "application/json", "X-Cora-Event": "lead.message", "X-Cora-Signature": sign(secret, body),
+            })
+            if res.status_code == 200 and not res.json().get("duplicate"):
+                msgs += 1
+print(f"sent: {ok}, already there: {dup}, failed: {fail}, chat lines: {msgs}")
