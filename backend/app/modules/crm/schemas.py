@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
 from app.core.schemas import ORMModel
-from app.modules.customers.schemas import CustomerBase
+from app.modules.customers.schemas import Currency, CustomerBase, InstallFee
 
 StageKind = Literal["open", "won", "lost"]
 LeadStatus = Literal["open", "won", "lost"]
@@ -158,6 +158,8 @@ class BulkIn(BaseModel):
 
 class ConvertIn(CustomerBase):
     business_name: str | None = Field(default=None, max_length=200)
+    install_fee: InstallFee | None = None
+    install_fee_currency: Currency | None = None
     attached_user_id: int | None = None
 
 

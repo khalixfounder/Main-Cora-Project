@@ -81,6 +81,10 @@ class Customer(IdMixin, TimestampMixin, Base):
 
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the customer paid for the installation itself (separate from the subscription).
+    # None = not asked (old records); 0 = asked and nothing was paid.
+    install_fee: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    install_fee_currency: Mapped[str | None] = mapped_column(String(3))
     extra: Mapped[dict] = mapped_column(JSONB, default=dict)
 
 
@@ -119,3 +123,25 @@ class Payment(IdMixin, TimestampMixin, Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     note: Mapped[str | None] = mapped_column(Text)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # "subscription" extends the paid period; "installation" is the one-off setup fee and never does.
+    kind: Mapped[str] = mapped_column(String(16), default="subscription", server_default="subscription")
+
+
+class CustomerContract(IdMixin, Base):
+    """The two-party agreement for an installation: number, date, agreed sum, services, signed file."""
+
+    __tablename__ = "customer_contracts"
+
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    number: Mapped[str | None] = mapped_column(String(64))
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str | None] = mapped_column(String(3))
+    services: Mapped[list] = mapped_column(JSONB, default=list)
+    notes: Mapped[str | None] = mapped_column(Text)
+    file_name: Mapped[str | None] = mapped_column(String(200))
+    file_path: Mapped[str | None] = mapped_column(String(300))
+    file_size: Mapped[int | None] = mapped_column(Integer)
+    file_mime: Mapped[str | None] = mapped_column(String(100))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

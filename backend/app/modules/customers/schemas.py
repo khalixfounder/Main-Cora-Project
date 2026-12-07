@@ -82,8 +82,15 @@ class CustomerBase(BaseModel):
     branches_count: int | None = Field(default=None, ge=0, le=10000)
 
 
+# What the customer paid for the installation itself: asked every time (0 is a valid answer).
+InstallFee = Annotated[Decimal, Field(ge=0, le=Decimal("999999999999"), max_digits=14, decimal_places=2)]
+PaymentKind = Literal["subscription", "installation"]
+
+
 class CustomerCreate(CustomerBase):
     business_name: str = Field(min_length=1, max_length=200)
+    install_fee: InstallFee | None = None
+    install_fee_currency: Currency | None = None
     attached_user_id: int | None = Field(default=None, description="Bo'sh bo'lsa, yaratgan xodim")
     status: CustomerStatus = "new"
     # Set both for a customer who already pays (e.g. moved from another system);
@@ -131,6 +138,8 @@ class CustomerOut(ORMModel):
     created_at: datetime
     updated_at: datetime
     extra: dict
+    install_fee: Decimal | None = None
+    install_fee_currency: str | None = None
 
 
 class DebtorOut(BaseModel):
@@ -172,6 +181,7 @@ class PaymentCreate(BaseModel):
     external_id: str | None = Field(default=None, max_length=100)
     note: str | None = None
     confirm: bool = Field(default=False, description="Darhol tasdiqlash (payments.confirm kerak)")
+    kind: PaymentKind = "subscription"
 
 
 class PaymentOut(ORMModel):
@@ -191,6 +201,7 @@ class PaymentOut(ORMModel):
     note: str | None
     created_by_id: int | None
     created_at: datetime
+    kind: str = "subscription"
     customer_name: str | None = None
 
 
@@ -200,3 +211,24 @@ class BlockIn(BaseModel):
 
 class PaymentCancelIn(BaseModel):
     reason: str | None = None
+
+
+class InstallFeeIn(BaseModel):
+    amount: InstallFee
+    currency: Currency
+
+
+class ContractOut(ORMModel):
+    id: int
+    customer_id: int
+    number: str | None
+    signed_at: datetime | None
+    amount: Decimal | None
+    currency: str | None
+    services: list
+    notes: str | None
+    file_name: str | None
+    file_size: int | None
+    file_mime: str | None
+    created_by_id: int | None
+    created_at: datetime

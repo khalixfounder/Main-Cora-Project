@@ -74,7 +74,7 @@ DEFAULT_ROLES: dict[str, dict] = {
     "manager": {
         "name": "Руководитель",
         "permissions": {
-            **{c: "all" for c in PERMISSIONS if c not in ("roles.manage", "settings.manage")},
+            **{c: "all" for c in PERMISSIONS if c not in ("roles.manage", "settings.manage", "export.data")},
         },
     },
     "sales": {
@@ -106,7 +106,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         "permissions": {
             "customers.view": "all", "payments.view": "all", "payments.create": "all",
             "payments.confirm": "all", "tariffs.manage": "all", "reports.view": "all",
-            "export.data": "all", "users.view": "all",
+            "users.view": "all",
         },
     },
     "viewer": {

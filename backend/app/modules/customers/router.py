@@ -3,8 +3,14 @@ import io
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
+import json
+import mimetypes
+import uuid
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +23,7 @@ from app.core.schemas import Page, Pagination
 from app.modules.audit.service import record, snapshot
 from app.modules.customers import schemas as s
 from app.modules.customers import service
-from app.modules.customers.models import Customer, Payment, Subscription, Tariff
+from app.modules.customers.models import Customer, CustomerContract, Payment, Subscription, Tariff
 from app.modules.settings.service import get_value
 
 customers_router = APIRouter(prefix="/customers", tags=["customers"])
@@ -192,7 +198,7 @@ async def _debtors(session, principal, region, attached_user_id, product, min_da
         lp = (
             select(Payment.customer_id, Payment.amount, Payment.currency, Payment.paid_at)
             .distinct(Payment.customer_id)
-            .where(Payment.customer_id.in_(ids), Payment.status == "confirmed")
+            .where(Payment.customer_id.in_(ids), Payment.status == "confirmed", Payment.kind == "subscription")
             .order_by(Payment.customer_id, Payment.paid_at.desc().nulls_last(), Payment.id.desc())
         )
         for cid, amount, currency, paid_at in (await session.execute(lp)).all():
@@ -476,6 +482,135 @@ async def customer_subscriptions(
     ).all()
 
 
+@customers_router.put("/{customer_id}/install-fee", response_model=s.CustomerOut)
+async def put_install_fee(
+    customer_id: int,
+    data: s.InstallFeeIn,
+    principal: Principal = Depends(require("customers.edit")),
+    session: AsyncSession = Depends(get_session),
+):
+    """What the customer paid for the installation (0 allowed), kept apart from the subscription."""
+    if not principal.has("payments.create"):
+        raise PermissionDenied(details={"permission": "payments.create"})
+    customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit", lock=True)
+    await service.set_install_fee(session, principal, customer, data.amount, data.currency)
+    await session.commit()
+    return customer
+
+
+# ------------------------------------------------------------------ contracts
+CONTRACT_MAX = 15 * 1024 * 1024
+CONTRACT_TYPES = {"application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic",
+                  "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                  "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+CONTRACT_EXT = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".doc", ".docx", ".xls", ".xlsx"}
+
+
+def _contracts_dir() -> Path:
+    d = Path(get_settings().files_dir).parent / "contracts"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+@customers_router.get("/{customer_id}/contracts", response_model=list[s.ContractOut])
+async def list_contracts(customer_id: int, principal: Principal = Depends(require("customers.view")),
+                         session: AsyncSession = Depends(get_session)):
+    await service.get_customer_scoped(session, principal, customer_id, "customers.view")
+    return (await session.scalars(select(CustomerContract).where(CustomerContract.customer_id == customer_id)
+                                  .order_by(CustomerContract.id.desc()))).all()
+
+
+@customers_router.post("/{customer_id}/contracts", response_model=s.ContractOut, status_code=201)
+async def add_contract(
+    customer_id: int,
+    number: str | None = Form(None, max_length=64),
+    signed_at: datetime | None = Form(None),
+    amount: str | None = Form(None, max_length=20),
+    currency: s.Currency | None = Form(None),
+    services: str = Form("[]", max_length=4000, description="JSON list of service codes or names"),
+    notes: str | None = Form(None, max_length=4000),
+    file: UploadFile | None = File(None),
+    principal: Principal = Depends(require("customers.edit")),
+    session: AsyncSession = Depends(get_session),
+):
+    customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit")
+    try:
+        svc = json.loads(services or "[]")
+        assert isinstance(svc, list) and len(svc) <= 40
+        svc = [str(x).strip()[:120] for x in svc if str(x).strip()]
+    except (ValueError, AssertionError):
+        raise BusinessRuleError("Services must be a list", code="invalid_services")
+    value = None
+    if amount not in (None, ""):
+        try:
+            value = Decimal(amount.replace(" ", "").replace(",", "."))
+        except InvalidOperation:
+            raise BusinessRuleError("Amount is not a number", code="invalid_amount")
+        if value < 0 or value > Decimal("999999999999"):
+            raise BusinessRuleError("Amount is out of range", code="invalid_amount")
+    if not any([number, signed_at, value is not None, svc, notes, file]):
+        raise BusinessRuleError("The contract is empty", code="contract_empty")
+    contract = CustomerContract(customer_id=customer.id, number=(number or "").strip() or None, signed_at=signed_at,
+                                amount=value, currency=currency if value is not None else None, services=svc,
+                                notes=(notes or "").strip() or None, created_by_id=principal.id)
+    if file is not None and file.filename:
+        ext = Path(file.filename).suffix.lower()
+        mime = file.content_type or mimetypes.guess_type(file.filename)[0] or ""
+        if ext not in CONTRACT_EXT or (mime and mime not in CONTRACT_TYPES and mime != "application/octet-stream"):
+            raise BusinessRuleError("This file type is not accepted", code="file_type")
+        data = await file.read(CONTRACT_MAX + 1)
+        if len(data) > CONTRACT_MAX:
+            raise BusinessRuleError("The file is too large", code="file_too_large", details={"max_mb": 15})
+        if not data:
+            raise BusinessRuleError("The file is empty", code="file_empty")
+        stored = _contracts_dir() / f"{customer.id}-{uuid.uuid4().hex}{ext}"
+        stored.write_bytes(data)
+        contract.file_name = Path(file.filename).name[:200]
+        contract.file_path = stored.name
+        contract.file_size = len(data)
+        contract.file_mime = mime or mimetypes.guess_type(file.filename)[0]
+    session.add(contract)
+    await session.flush()
+    record(session, actor_id=principal.id, action="contract.create", entity_type="customers", entity_id=customer.id,
+           after={"number": contract.number, "amount": str(value) if value is not None else None,
+                  "currency": contract.currency, "services": svc, "file": contract.file_name})
+    await session.commit()
+    return contract
+
+
+async def _contract(session: AsyncSession, principal: Principal, contract_id: int, perm: str) -> CustomerContract:
+    contract = await session.get(CustomerContract, contract_id)
+    if contract is None:
+        raise NotFound("Contract not found", code="contract_not_found")
+    await service.get_customer_scoped(session, principal, contract.customer_id, perm)
+    return contract
+
+
+@customers_router.get("/contracts/{contract_id}/file")
+async def contract_file(contract_id: int, principal: Principal = Depends(require("customers.view")),
+                        session: AsyncSession = Depends(get_session)):
+    contract = await _contract(session, principal, contract_id, "customers.view")
+    path = _contracts_dir() / (contract.file_path or "")
+    if not contract.file_path or not path.is_file():
+        raise NotFound("No file", code="file_not_found")
+    record(session, actor_id=principal.id, action="contract.download", entity_type="customers",
+           entity_id=contract.customer_id, meta={"contract": contract.id, "file": contract.file_name})
+    await session.commit()
+    return FileResponse(path, media_type=contract.file_mime or "application/octet-stream", filename=contract.file_name)
+
+
+@customers_router.delete("/contracts/{contract_id}", status_code=204)
+async def delete_contract(contract_id: int, principal: Principal = Depends(require("customers.edit")),
+                          session: AsyncSession = Depends(get_session)):
+    contract = await _contract(session, principal, contract_id, "customers.edit")
+    record(session, actor_id=principal.id, action="contract.delete", entity_type="customers",
+           entity_id=contract.customer_id, before={"number": contract.number, "file": contract.file_name})
+    if contract.file_path:
+        (_contracts_dir() / contract.file_path).unlink(missing_ok=True)
+    await session.delete(contract)
+    await session.commit()
+
+
 @customers_router.get("/{customer_id}/payments", response_model=list[s.PaymentOut])
 async def customer_payments(
     customer_id: int,
@@ -502,6 +637,8 @@ async def create_payment(
         await service.get_tariff(session, data.tariff_id)
     payload = data.model_dump(exclude={"confirm"})
     payload["currency"] = payload["currency"] or await get_value(session, "default_currency")
+    if data.kind == "installation":  # a setup fee has no tariff or months
+        payload["tariff_id"], payload["months"] = None, None
     payment = Payment(**payload, customer_id=customer.id, status="pending", created_by_id=principal.id)
     session.add(payment)
     await session.flush()
@@ -516,9 +653,11 @@ async def create_payment(
 
 
 def _payment_filters(principal: Principal, provider: str | None, customer_id: int | None,
-                     paid_from: datetime | None, paid_to: datetime | None, q: str | None) -> list:
+                     paid_from: datetime | None, paid_to: datetime | None, q: str | None, kind: str | None = None) -> list:
     """Filters shared by the payment list and its summary (everything except status)."""
     where = [scope_filter(principal, "payments.view", Customer.attached_user_id, Customer.region)]
+    if kind:
+        where.append(Payment.kind == kind)
     if provider:
         where.append(Payment.provider == provider)
     if customer_id:
@@ -540,11 +679,12 @@ async def payments_summary(
     paid_from: datetime | None = None,
     paid_to: datetime | None = None,
     q: str | None = Query(None, max_length=200),
+    kind: s.PaymentKind | None = None,
     principal: Principal = Depends(require("payments.view")),
     session: AsyncSession = Depends(get_session),
 ):
     """Counts and sums per status for the current filters, and this month's confirmed income."""
-    where = _payment_filters(principal, provider, customer_id, paid_from, paid_to, q)
+    where = _payment_filters(principal, provider, customer_id, paid_from, paid_to, q, kind)
     rows = (await session.execute(
         select(Payment.status, Payment.currency, func.count(), func.sum(Payment.amount))
         .join(Customer, Customer.id == Payment.customer_id).where(*where)
@@ -587,6 +727,7 @@ async def list_payments(
     paid_from: datetime | None = None,
     paid_to: datetime | None = None,
     q: str | None = Query(None, max_length=200),
+    kind: s.PaymentKind | None = None,
     page: Pagination = Depends(),
     principal: Principal = Depends(require("payments.view")),
     session: AsyncSession = Depends(get_session),
@@ -594,7 +735,7 @@ async def list_payments(
     stmt = (
         select(Payment, Customer.business_name)
         .join(Customer, Customer.id == Payment.customer_id)
-        .where(*_payment_filters(principal, provider, customer_id, paid_from, paid_to, q))
+        .where(*_payment_filters(principal, provider, customer_id, paid_from, paid_to, q, kind))
         .order_by(Payment.id.desc())
     )
     if status:

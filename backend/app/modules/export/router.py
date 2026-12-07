@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.core.deps import Principal, require, scope_filter
+from app.core.deps import Principal, get_principal, require, scope_filter
 from app.core.errors import PermissionDenied
 from app.modules.audit.service import record, snapshot
 from app.modules.crm.models import Lead, Task
@@ -67,3 +67,44 @@ async def export_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{entity}.csv"'},
     )
+
+
+# ------------------------------------------------------------------ Excel (admins)
+XLSX_ENTITIES = ("customers", "leads", "payments", "debtors", "contracts", "tasks", "support", "team", "audit")
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _may_download(principal: Principal) -> None:
+    """Data leaves the system only through admins: the superadmin, or someone the superadmin granted export.data."""
+    if not (principal.user.is_superadmin or principal.has("export.data")):
+        raise PermissionDenied("Only admins can download data", details={"permission": "export.data"})
+
+
+@router.get("/{entity}.xlsx")
+async def export_xlsx(
+    entity: str = Path(pattern="^(all|customers|leads|payments|debtors|contracts|tasks|support|team|audit)$"),
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+):
+    from datetime import date
+
+    from app.modules.export.xlsx import build
+    from app.modules.notifications.service import notify_many
+
+    _may_download(principal)
+    wanted = list(XLSX_ENTITIES) if entity == "all" else [entity]
+    data, stats = await build(session, principal, wanted)
+    record(session, actor_id=principal.id, action=f"export.{entity}", meta={"format": "xlsx", "rows": stats})
+    if not principal.user.is_superadmin:
+        # someone other than the owner took data out: the superadmins hear about it
+        from app.modules.auth.models import User
+
+        bosses = list(await session.scalars(select(User.id).where(User.is_superadmin.is_(True), User.is_active.is_(True))))
+        await notify_many(session, bosses, type="security.export", title=f"{principal.user.full_name}: Excel ({entity})",
+                          params={"name": principal.user.full_name, "what": entity}, entity_type="user",
+                          entity_id=principal.id)
+    await session.commit()
+    name = f"cora-{entity}-{date.today().isoformat()}.xlsx"
+    return StreamingResponse(iter([data]), media_type=XLSX_MIME,
+                             headers={"Content-Disposition": f'attachment; filename="{name}"',
+                                      "Cache-Control": "no-store"})

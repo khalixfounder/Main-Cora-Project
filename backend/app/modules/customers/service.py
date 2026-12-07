@@ -86,6 +86,8 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
 
     next_payment_at = data.pop("next_payment_at", None)
     sub_status = data.pop("subscription_status", None)
+    install_fee = data.pop("install_fee", None)
+    install_currency = data.pop("install_fee_currency", None)
     # The free trial runs from the installation day.
     data["installed_at"] = data.get("installed_at") or now
     data["installed_by_id"] = data.get("installed_by_id") or principal.id
@@ -128,6 +130,8 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
     if trial is not None:
         trial.customer_id = customer.id
         session.add(trial)
+    if install_fee is not None:
+        await set_install_fee(session, principal, customer, install_fee, install_currency or customer.currency, audit=False)
     record(session, actor_id=principal.id, action="customer.create", entity=customer, after=snapshot(customer))
     if attached_user_id != principal.id:
         await notify(
@@ -173,9 +177,55 @@ async def set_blocked(session: AsyncSession, principal: Principal, customer: Cus
            entity=customer, before=before, after=snapshot(customer), meta={"reason": reason} if reason else None)
 
 
-async def confirm_payment(session: AsyncSession, principal: Principal, payment: Payment) -> Subscription:
+async def set_install_fee(session: AsyncSession, principal: Principal, customer: Customer, amount: Decimal,
+                          currency: str, audit: bool = True) -> Payment | None:
+    """Record what was paid for the installation itself: one confirmed "installation" payment,
+    kept apart from the subscription (it never moves the paid-until date). 0 means nothing was paid."""
+    now = utcnow()
+    amount = Decimal(amount).quantize(Decimal("0.01"))
+    before = snapshot(customer)
+    customer.install_fee = amount
+    customer.install_fee_currency = currency
+    payment = await session.scalar(select(Payment).where(
+        Payment.customer_id == customer.id, Payment.kind == "installation", Payment.status == "confirmed")
+        .order_by(Payment.id.desc()).with_for_update())
+    if amount > 0:
+        if payment is None:
+            payment = Payment(customer_id=customer.id, kind="installation", status="confirmed", provider="manual",
+                              amount=amount, currency=currency, paid_at=customer.installed_at or now,
+                              confirmed_by_id=principal.id, confirmed_at=now, created_by_id=principal.id,
+                              note="Ustanovka to'lovi")
+            session.add(payment)
+            await session.flush()
+            record(session, actor_id=principal.id, action="payment.create", entity=payment, after=snapshot(payment))
+        elif payment.amount != amount or payment.currency != currency:
+            pb = snapshot(payment)
+            payment.amount, payment.currency = amount, currency
+            record(session, actor_id=principal.id, action="payment.update", entity=payment, before=pb, after=snapshot(payment))
+    elif payment is not None:
+        pb = snapshot(payment)
+        payment.status = "cancelled"
+        record(session, actor_id=principal.id, action="payment.cancel", entity=payment, before=pb, after=snapshot(payment),
+               meta={"reason": "install_fee_zero"})
+        payment = None
+    if audit:
+        record(session, actor_id=principal.id, action="customer.install_fee", entity=customer, before=before,
+               after=snapshot(customer))
+    return payment
+
+
+async def confirm_payment(session: AsyncSession, principal: Principal, payment: Payment) -> Subscription | None:
     if payment.status != "pending":
         raise BusinessRuleError("Payment is not pending", code="payment_not_pending")
+    if payment.kind == "installation":
+        # a setup fee: confirmed as money received, the subscription is not touched
+        before_payment = snapshot(payment)
+        now = utcnow()
+        payment.status, payment.paid_at = "confirmed", payment.paid_at or now
+        payment.confirmed_by_id, payment.confirmed_at = principal.id, now
+        record(session, actor_id=principal.id, action="payment.confirm", entity=payment,
+               before=before_payment, after=snapshot(payment))
+        return None
     customer = await session.get(Customer, payment.customer_id, with_for_update=True)
     tariff = await get_tariff(session, payment.tariff_id or customer.tariff_id)
     months = payment.months or (tariff.months if tariff and tariff.months else 1)
