@@ -32,6 +32,8 @@ class Tariff(IdMixin, TimestampMixin, Base):
     trial_days: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     position: Mapped[int] = mapped_column(Integer, default=0)
+    # Deleted from settings but still named in old subscriptions and payments: hidden everywhere else.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Customer(IdMixin, TimestampMixin, Base):

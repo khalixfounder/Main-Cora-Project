@@ -635,6 +635,21 @@ async def update_task(
     return task
 
 
+@tasks_router.delete("/{task_id}", status_code=204)
+async def delete_task(
+    task_id: int,
+    principal: Principal = Depends(require("tasks.manage")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Remove a task made by mistake. With "own" rights only a task you created yourself; the journal keeps a copy."""
+    task = await _get_task_scoped(session, principal, task_id, "tasks.manage")
+    if principal.scopes("tasks.manage") == {"own"} and task.created_by_id != principal.id:
+        raise PermissionDenied("Only the author can delete this task", code="task_not_author")
+    record(session, actor_id=principal.id, action="task.delete", entity=task, before=snapshot(task))
+    await session.delete(task)
+    await session.commit()
+
+
 @tasks_router.post("/{task_id}/complete")
 async def complete_task(
     task_id: int,

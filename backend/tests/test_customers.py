@@ -58,7 +58,8 @@ async def test_payment_confirm_extends_from_due_date(client, admin):
     assert (new_due - trial_end).days in range(89, 93)
 
     # Confirming twice is refused.
-    assert (await client.post(f"/payments/{p['id']}/confirm", headers=h)).status_code == 422
+    again = await client.post(f"/payments/{p['id']}/confirm", headers=h)
+    assert again.status_code == 422, again.text
 
 
 async def test_cancel_confirmed_payment_reverts_due_date(client, admin):
@@ -283,3 +284,31 @@ async def test_payments_summary_and_search(client, admin):
     assert [p["customer_name"] for p in found["items"]] == ["Bahor Dorixona"]
     only = (await client.get("/payments/summary", params={"q": "navruz"}, headers=h)).json()
     assert only["counts"]["pending"] == 0 and only["counts"]["confirmed"] == 1
+
+
+async def test_tariffs_can_be_deleted_without_losing_history(client, admin, sales):
+    _, h = admin
+    _, hs = sales
+    unused = await _tariff(client, h, months=2)
+    used = await _tariff(client, h, months=3)
+    c = (await client.post("/customers", json={"business_name": "A", "tariff_id": used["id"]}, headers=h)).json()
+    assert (await client.delete(f"/tariffs/{unused['id']}", headers=hs)).status_code == 403
+    assert (await client.delete(f"/tariffs/{unused['id']}", headers=h)).status_code == 204
+    assert (await client.delete(f"/tariffs/{used['id']}", headers=h)).status_code == 204
+    left = [t["id"] for t in (await client.get("/tariffs", params={"include_inactive": True}, headers=h)).json()]
+    assert unused["id"] not in left and used["id"] not in left
+    # the customer still names it, but it can't be chosen again
+    assert (await client.get(f"/customers/{c['id']}", headers=h)).json()["tariff_id"] == used["id"]
+    r = await client.post("/customers", json={"business_name": "B", "tariff_id": used["id"]}, headers=h)
+    assert r.status_code == 404
+    assert (await client.delete(f"/tariffs/{used['id']}", headers=h)).status_code == 404
+
+
+async def test_task_delete(client, admin, sales):
+    _, h = admin
+    _, hs = sales
+    mine = (await client.post("/tasks", json={"title": "Xato vazifa"}, headers=hs)).json()
+    other = (await client.post("/tasks", json={"title": "Admindan"}, headers=h)).json()
+    assert (await client.delete(f"/tasks/{mine['id']}", headers=hs)).status_code == 204
+    assert (await client.delete(f"/tasks/{other['id']}", headers=hs)).status_code == 404  # not even visible
+    assert (await client.delete(f"/tasks/{other['id']}", headers=h)).status_code == 204

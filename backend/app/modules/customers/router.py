@@ -40,7 +40,7 @@ async def list_tariffs(
     _: Principal = Depends(require("customers.view")),
     session: AsyncSession = Depends(get_session),
 ):
-    stmt = select(Tariff).order_by(Tariff.position, Tariff.months, Tariff.id)
+    stmt = select(Tariff).where(Tariff.deleted_at.is_(None)).order_by(Tariff.position, Tariff.months, Tariff.id)
     if not include_inactive:
         stmt = stmt.where(Tariff.is_active)
     return (await session.scalars(stmt)).all()
@@ -58,6 +58,29 @@ async def create_tariff(
     record(session, actor_id=principal.id, action="tariff.create", entity=tariff, after=snapshot(tariff))
     await session.commit()
     return tariff
+
+
+@tariffs_router.delete("/{tariff_id}", status_code=204)
+async def delete_tariff(
+    tariff_id: int,
+    principal: Principal = Depends(require("tariffs.manage")),
+    session: AsyncSession = Depends(get_session),
+):
+    """A tariff nobody ever used is removed for good. One that old subscriptions or payments name stays in the
+    database for that history, but disappears from settings, price lists and every choice of tariff."""
+    tariff = await service.get_tariff(session, tariff_id)
+    used = any([
+        await session.scalar(select(Subscription.id).where(Subscription.tariff_id == tariff.id).limit(1)),
+        await session.scalar(select(Payment.id).where(Payment.tariff_id == tariff.id).limit(1)),
+        await session.scalar(select(Customer.id).where(Customer.tariff_id == tariff.id).limit(1)),
+    ])
+    record(session, actor_id=principal.id, action="tariff.delete", entity=tariff, before=snapshot(tariff),
+           meta={"kept_for_history": bool(used)})
+    if used:
+        tariff.deleted_at, tariff.is_active = utcnow(), False
+    else:
+        await session.delete(tariff)
+    await session.commit()
 
 
 @tariffs_router.patch("/{tariff_id}", response_model=s.TariffOut)

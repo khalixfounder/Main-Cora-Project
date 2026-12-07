@@ -51,7 +51,7 @@ async def get_tariff(session: AsyncSession, tariff_id: int | None) -> Tariff | N
     if tariff_id is None:
         return None
     tariff = await session.get(Tariff, tariff_id)
-    if tariff is None:
+    if tariff is None or tariff.deleted_at is not None:
         raise NotFound("Tariff not found", code="tariff_not_found")
     return tariff
 

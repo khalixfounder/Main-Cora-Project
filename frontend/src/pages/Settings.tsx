@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { Badge, Field, Icon, Spinner, useAction } from "../components/ui";
+import { Badge, ConfirmDelete, Field, Icon, Spinner, useAction, useToast } from "../components/ui";
 import { CURRENCIES, fmtDateTime, fmtMoney, pipelineLabel, plural } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
@@ -16,6 +16,8 @@ function TariffsTab() {
   const [rows, setRows] = useState<Tariff[]>([]);
   const [newT, setNewT] = useState<{ name: string; months: string; prices: Record<string, string> }>({ name: "", months: "1", prices: {} });
   const { busy, run } = useAction();
+  const toast = useToast();
+  const [del, setDel] = useState<Tariff | null>(null);
 
   // Older tariffs only have `price` + `currency`; show that in its column.
   const withPrices = (x: Tariff): Tariff => {
@@ -43,6 +45,11 @@ function TariffsTab() {
   };
 
   if (!tariffs.data) return <Spinner />;
+  const remove = async (x: Tariff) => {
+    await api.del(`/tariffs/${x.id}`);
+    toast(t("common.deleted"));
+    tariffs.reload();
+  };
   return (
     <div className="card">
       <div className="card-head">
@@ -82,7 +89,14 @@ function TariffsTab() {
                     {r.is_active ? <Badge tone="success">{t("team.active")}</Badge> : <Badge>{t("set.off")}</Badge>}
                   </label>
                 </td>
-                <td className="right"><button className="btn sm primary" disabled={busy} onClick={() => save(r)}>{t("common.save")}</button></td>
+                <td className="right">
+                  <div className="row-acts">
+                    <button className="btn sm primary" disabled={busy} onClick={() => save(r)}>{t("common.save")}</button>
+                    <button className="icon-btn del" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => setDel(r)}>
+                      <Icon name="trash" size={17} />
+                    </button>
+                  </div>
+                </td>
               </tr>
             ))}
             <tr>
@@ -100,6 +114,8 @@ function TariffsTab() {
           </tbody>
         </table>
       </div>
+      {del && <ConfirmDelete title={t("tariff.delete")} name={del.name} text={t("tariff.deleteText")}
+        onConfirm={() => remove(del)} onClose={() => setDel(null)} />}
     </div>
   );
 }

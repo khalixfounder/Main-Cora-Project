@@ -7,7 +7,7 @@ import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Page, Task } from "../types";
 import { Avatar } from "./installations";
-import { Empty, Field, Icon, Modal, Pager, Spinner, useAction } from "./ui";
+import { ConfirmDelete, Empty, Field, Icon, Modal, Pager, Spinner, useAction, useToast } from "./ui";
 
 export function TaskForm({ leadId, customerId, onClose, onSaved }: {
   leadId?: number; customerId?: number; onClose: () => void; onSaved: () => void;
@@ -131,7 +131,7 @@ export function TaskDetail({ task, onClose, onChanged, onComplete }: {
   task: Task; onClose: () => void; onChanged: () => void; onComplete: () => void;
 }) {
   const { t } = useI18n();
-  const { userName, can } = useAuth();
+  const { userName, can, me } = useAuth();
   const { busy, run } = useAction();
   const late = isLate(task);
   const doneLate = task.status === "done" && task.due_at && task.completed_at && task.completed_at > task.due_at;
@@ -142,13 +142,28 @@ export function TaskDetail({ task, onClose, onChanged, onComplete }: {
     if (await run(() => api.patch(`/tasks/${task.id}`, { status: "open" }), t("task.reopened"))) onChanged();
   };
   const who = (id?: number | null) => (id ? userName(id) : "Cora");
+  const [del, setDel] = useState(false);
+  const toast = useToast();
+  // with "own" rights only the author may delete (the server checks the same)
+  const mayDelete = can("tasks.manage") && (me?.user.is_superadmin || !(me?.permissions["tasks.manage"] ?? []).every((x) => x === "own")
+    || task.created_by_id === me?.user.id);
+  const deleteBtn = mayDelete
+    ? <button className="icon-btn del" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => setDel(true)}><Icon name="trash" size={17} /></button>
+    : null;
+  if (del) {
+    return <ConfirmDelete title={t("task.delete")} name={task.title} text={t("task.deleteText")}
+      onConfirm={async () => { await api.del(`/tasks/${task.id}`); toast(t("common.deleted")); onChanged(); onClose(); }}
+      onClose={() => setDel(false)} />;
+  }
   return (
     <Modal title={t("task.card")} onClose={onClose} footer={
       can("tasks.manage") ? (
         task.status === "open" ? <>
+          {deleteBtn}<span className="grow" />
           <button className="btn ghost danger-text" onClick={cancel} disabled={busy}>{t("task.cancel")}</button>
           <button className="btn primary" onClick={onComplete}><Icon name="check" size={15} /> {t("task.complete")}</button>
-        </> : task.status === "cancelled" ? <button className="btn" onClick={reopen} disabled={busy}>{t("task.reopen")}</button> : undefined
+        </> : <>{deleteBtn}<span className="grow" />
+          {task.status === "cancelled" && <button className="btn" onClick={reopen} disabled={busy}>{t("task.reopen")}</button>}</>
       ) : undefined}>
       <div className={`td-head s-${late ? "late" : task.status}`}>
         <span className="td-status">{late ? t("task.s.late") : t(`task.s.${task.status}`)}</span>
