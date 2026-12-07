@@ -180,6 +180,8 @@ class PaymentCreate(BaseModel):
     provider: Provider = "manual"
     tariff_id: int | None = Field(default=None, description="Bo'sh bo'lsa, mijozning tarifi")
     months: int | None = Field(default=None, ge=1, le=60, description="Bo'sh bo'lsa, tarif muddati")
+    bonus_months: int | None = Field(default=None, ge=0, le=36,
+                                    description="Tekin qo'shiladigan oylar; bo'sh bo'lsa, tarifdagi bonus")
     paid_at: datetime | None = None
     payment_url: str | None = Field(default=None, max_length=500)
     external_id: str | None = Field(default=None, max_length=100)

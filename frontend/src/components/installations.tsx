@@ -229,6 +229,10 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   const { busy, run } = useAction();
 
   const plan = plans.find((p) => p.id === tariffId) ?? null;
+  // Free months on top of the paid ones: the tariff's own to start with, changed with − / + on the card.
+  const [bonus, setBonus] = useState<number | null>(null);
+  const bonusNow = bonus ?? plan?.bonus_months ?? 0;
+  const setBonusSafe = (n: number) => setBonus(Math.max(0, Math.min(36, Math.round(n) || 0)));
 
   // Fill the amount from the tariff in the chosen currency until the user types their own.
   useEffect(() => {
@@ -238,6 +242,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   }, [plan, currency, amountTouched]);
 
   const pick = (tr: Tariff) => {
+    if (tr.id !== tariffId) setBonus(null);
     setTariffId(tr.id);
     setAmountTouched(false);
   };
@@ -247,8 +252,8 @@ export function PaymentModal({ customer, onClose, onSaved }: {
     const paid = new Date(`${paidAt}T12:00:00+05:00`);
     const due = customer.next_payment_at ? new Date(customer.next_payment_at) : null;
     const base = due && due > paid ? due : paid;
-    return addMonths(base, plan.months + (plan.bonus_months ?? 0)).toISOString();
-  }, [plan, paidAt, customer.next_payment_at]);
+    return addMonths(base, plan.months + bonusNow).toISOString();
+  }, [plan, paidAt, customer.next_payment_at, bonusNow]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -258,6 +263,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           amount,
           currency,
           tariff_id: tariffId,
+          bonus_months: bonusNow,
           provider,
           paid_at: fromDateInput(paidAt),
           payment_url: url || null,
@@ -288,14 +294,33 @@ export function PaymentModal({ customer, onClose, onSaved }: {
         <div>
           <div className="field"><span>{t("pay.period")}</span></div>
           <div className="plans" style={{ marginTop: 6 }}>
-            {plans.map((tr) => (
-              <button type="button" key={tr.id} className={`plan${tr.id === tariffId ? " selected" : ""}`} onClick={() => pick(tr)}>
-                <div className="m">{tr.months}</div>
-                <div className="small muted">{t("common.monthsShort")}</div>
-                {(tr.bonus_months ?? 0) > 0 && <div className="plan-bonus">+{tr.bonus_months} {t("pay.bonus")}</div>}
-                <div className="p">{priceIn(tr, currency) !== null ? fmtMoney(priceIn(tr, currency), currency) : t("pay.noPrice")}</div>
-              </button>
-            ))}
+            {plans.map((tr) => {
+              const on = tr.id === tariffId;
+              const b = on ? bonusNow : tr.bonus_months ?? 0;
+              return (
+                <div key={tr.id} className={`plan-wrap${on ? " on" : ""}`}>
+                  <button type="button" className={`plan${on ? " selected" : ""}`} onClick={() => pick(tr)}>
+                    <div className="m">{tr.months}{b > 0 && <span className="m-bonus">+{b}</span>}</div>
+                    <div className="small muted">{t("common.monthsShort")}</div>
+                    {b > 0 && !on && <div className="plan-bonus">+{b} {t("pay.bonus")}</div>}
+                    <div className="p">{priceIn(tr, currency) !== null ? fmtMoney(priceIn(tr, currency), currency) : t("pay.noPrice")}</div>
+                  </button>
+                  {on ? (
+                    <div className="plan-bonus-ctl" title={t("pay.bonusHint")}>
+                      <button type="button" className="pb-btn" onClick={() => setBonusSafe(bonusNow - 1)} disabled={bonusNow <= 0} aria-label="−">−</button>
+                      <label className="pb-val">
+                        🎁 <input type="number" inputMode="numeric" min={0} max={36} value={bonusNow}
+                          onChange={(e) => setBonusSafe(Number(e.target.value))} aria-label={t("pay.bonusHint")} />
+                      </label>
+                      <button type="button" className="pb-btn plus" onClick={() => setBonusSafe(bonusNow + 1)} aria-label="+">+</button>
+                    </div>
+                  ) : (
+                    <button type="button" className="plan-plus" title={t("pay.bonusHint")} aria-label={t("pay.bonusHint")}
+                      onClick={() => { pick(tr); setBonusSafe((tr.bonus_months ?? 0) + 1); }}>+</button>
+                  )}
+                </div>
+              );
+            })}
           </div>
           {plans.length === 0 && <div className="muted small">{t("pay.noTariffs")}</div>}
           {plans.length > 0 && !plan && <div className="pay-hint"><Icon name="alert" size={14} /> {t("pay.pickPeriod")}</div>}
@@ -326,8 +351,8 @@ export function PaymentModal({ customer, onClose, onSaved }: {
         {newDue && (
           <div className="card card-pad" style={{ background: "var(--accent-50)", borderColor: "transparent" }}>
             {t("pay.currentDue")}: <b>{fmtDate(customer.next_payment_at)}</b> → {t("pay.newDue")}: <b>{fmtDate(newDue)}</b>
-            {plan && (plan.bonus_months ?? 0) > 0 && (
-              <div className="small bonus-note">{t("pay.bonusNote", { paid: plan.months, bonus: plan.bonus_months, total: plan.months + plan.bonus_months })}</div>
+            {plan && bonusNow > 0 && (
+              <div className="small bonus-note">{t("pay.bonusNote", { paid: plan.months, bonus: bonusNow, total: plan.months + bonusNow })}</div>
             )}
             {customer.next_payment_at && daysUntil(customer.next_payment_at)! > 0 && (
               <div className="small muted">{t("pay.keepDays")}</div>

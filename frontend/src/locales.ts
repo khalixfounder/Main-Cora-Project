@@ -163,6 +163,10 @@ const T: Record<string, Row> = {
   "user.superadmin": ["Superadmin", "Суперадмин", "Суперадмин", "Superadmin"],
   "auth.logout": ["Chiqish", "Баромадан", "Выйти", "Sign out"],
   "phone.call": ["Qo'ng'iroq qilish", "Занг задан", "Позвонить", "Call"],
+  "phone.copy": ["Raqamni nusxalash", "Нусхабардории рақам", "Скопировать номер", "Copy number"],
+  "phone.copied": ["Raqam nusxalandi", "Рақам нусхабардорӣ шуд", "Номер скопирован", "Number copied"],
+  "phone.fromComputer": ["Kompyuterdan qo'ng'iroq", "Занг аз компютер", "Позвонить с компьютера", "Call from this computer"],
+  "phone.scanHint": ["Telefon kamerasi bilan skanerlang — qo'ng'iroq darhol ochiladi", "Бо камераи телефон скан кунед — занг дарҳол кушода мешавад", "Наведите камеру телефона — звонок откроется сразу", "Scan with your phone's camera to call right away"],
   "phone.whatsapp": ["WhatsApp'da yozish", "Дар WhatsApp навиштан", "Написать в WhatsApp", "Message on WhatsApp"],
   "search.placeholder": ["Qidirish…", "Ҷустуҷӯ…", "Поиск…", "Search…"],
   "search.input": [
@@ -968,6 +972,7 @@ const T: Record<string, Row> = {
   "set.bonusHint": ["To'liq muddat uchun to'lasa, shuncha oy tekin qo'shiladi", "Барои пардохти мӯҳлати пурра ин қадар моҳ ройгон илова мешавад", "При оплате полного срока добавляется столько месяцев бесплатно", "Free months added when the full period is paid"],
   "set.bonusTotal": ["Jami {n} oy ishlatadi", "Ҳамагӣ {n} моҳ истифода мебарад", "Всего {n} мес. пользования", "{n} months of use in total"],
   "pay.bonus": ["bonus", "бонус", "бонус", "bonus"],
+  "pay.bonusHint": ["Bonus oy: tekin qo'shiladigan oylar", "Моҳи бонус: моҳҳои ройгон", "Бонусные месяцы: бесплатно сверху", "Bonus months: free on top"],
   "pay.bonusNote": ["🎁 {paid} oy to'lov + {bonus} oy bonus = {total} oy", "🎁 {paid} моҳ пардохт + {bonus} моҳ бонус = {total} моҳ", "🎁 {paid} мес. оплата + {bonus} мес. бонус = {total} мес.", "🎁 {paid} months paid + {bonus} bonus = {total} months"],
   "rep.bonusGiven": ["🎁 Bonus: {n} oy ({p} ta to'lov)", "🎁 Бонус: {n} моҳ ({p} пардохт)", "🎁 Бонус: {n} мес. ({p} оплат)", "🎁 Bonus: {n} months ({p} payments)"],
   "set.price": ["Narx", "Нарх", "Цена", "Price"],

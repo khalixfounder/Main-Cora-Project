@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COUNTRIES, countryName, countrySearchText, DEFAULT_COUNTRY, flag, joinPhone, splitPhone, type Country } from "../countries";
+import { createPortal } from "react-dom";
+import qrcode from "qrcode-generator";
 import { useI18n } from "../i18n";
-import { Icon } from "./ui";
+import { Icon, Modal, useToast } from "./ui";
 
 /** Flag + dial code button that opens a searchable list of every country. */
 export function CountryPicker({ value, onChange }: { value: Country; onChange: (c: Country) => void }) {
@@ -140,17 +142,64 @@ function WhatsAppIcon({ size = 16 }: { size?: number }) {
  */
 export function PhoneActions({ phone, sm }: { phone: string | null | undefined; sm?: boolean }) {
   const { t } = useI18n();
+  const [dial, setDial] = useState(false);
   if (!phone || phone.replace(/\D/g, "").length < 5) return null;
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  // A phone dials straight away; a computer usually has no phone app, so it shows the number and a QR to scan.
+  const call = (e: { preventDefault: () => void }) => {
+    if (onComputer()) { e.preventDefault(); setDial(true); }
+  };
   return (
     <span className={`phone-acts${sm ? " sm" : ""}`} onClick={stop} onMouseDown={stop}>
-      <a className="pa call" href={telHref(phone)} title={`${t("phone.call")}: ${phone}`} aria-label={t("phone.call")}>
+      {dial && <CallDialog phone={phone} onClose={() => setDial(false)} />}
+      <a className="pa call" href={telHref(phone)} onClick={call} title={`${t("phone.call")}: ${phone}`} aria-label={t("phone.call")}>
         <Icon name="phone" size={sm ? 13 : 15} />
       </a>
       <a className="pa wa" href={waHref(phone)} target="_blank" rel="noreferrer" title={`${t("phone.whatsapp")}: ${phone}`} aria-label={t("phone.whatsapp")}>
         <WhatsAppIcon size={sm ? 14 : 16} />
       </a>
     </span>
+  );
+}
+
+/** A mouse and no touch screen: a computer, where tel: links usually lead nowhere. */
+function onComputer(): boolean {
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches && !("ontouchstart" in window);
+}
+
+/** Calling from a computer: the number to read or copy, and a QR the phone camera turns into a call. */
+function CallDialog({ phone, onClose }: { phone: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const href = telHref(phone);
+  const svg = useMemo(() => {
+    const qr = qrcode(0, "M");
+    qr.addData(href);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+  }, [href]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(phone.replace(/[^\d+]/g, ""));
+      toast(t("phone.copied"));
+    } catch {
+      toast(phone);
+    }
+  };
+  return createPortal(
+    <div onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+      <Modal title={t("phone.call")} onClose={onClose} footer={<>
+        <a className="btn" href={href} onClick={onClose}><Icon name="phone" size={15} /> {t("phone.fromComputer")}</a>
+        <button className="btn primary" onClick={copy}>{t("phone.copy")}</button>
+      </>}>
+        <div className="call-dialog">
+          <a className="call-number" href={href}>{phone}</a>
+          <div className="call-qr" dangerouslySetInnerHTML={{ __html: svg }} />
+          <p className="muted small">{t("phone.scanHint")}</p>
+        </div>
+      </Modal>
+    </div>,
+    document.body,
   );
 }
 

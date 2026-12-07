@@ -658,11 +658,14 @@ async def create_payment(
     customer = await service.get_customer_scoped(session, principal, customer_id, "payments.create")
     if data.tariff_id is not None:
         await service.get_tariff(session, data.tariff_id)
-    payload = data.model_dump(exclude={"confirm"})
+    payload = data.model_dump(exclude={"confirm", "bonus_months"})
     payload["currency"] = payload["currency"] or await get_value(session, "default_currency")
     if data.kind == "installation":  # a setup fee has no tariff or months
         payload["tariff_id"], payload["months"] = None, None
     payment = Payment(**payload, customer_id=customer.id, status="pending", created_by_id=principal.id)
+    # A bonus chosen in the payment dialog (0 included) wins over the tariff's own.
+    payment.bonus_chosen = data.bonus_months is not None and data.kind != "installation"
+    payment.bonus_months = data.bonus_months or 0 if payment.bonus_chosen else 0
     session.add(payment)
     await session.flush()
     record(session, actor_id=principal.id, action="payment.create", entity=payment, after=snapshot(payment))

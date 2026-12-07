@@ -366,3 +366,23 @@ async def test_last_superadmin_and_plain_admin_limits(client, admin, sales):
     _, hs = sales
     r = await client.delete(f"/users/{me.id}", headers=hs)
     assert r.status_code == 403
+
+
+async def test_bonus_months_chosen_in_the_payment_dialog(client, admin):
+    _, h = admin
+    tariff = (await client.post("/tariffs", json={"name": "3 oy", "months": 3, "bonus_months": 1, "price": "300"},
+                                headers=h)).json()
+    c = (await client.post("/customers", json={"business_name": "Qo'lda bonus", "phone": "+992900000778",
+                                               "tariff_id": tariff["id"]}, headers=h)).json()
+    paid_at = "2026-01-10T09:00:00+00:00"
+    await client.patch(f"/customers/{c['id']}", json={"next_payment_at": paid_at}, headers=h)
+    p = (await client.post(f"/customers/{c['id']}/payments", json={
+        "amount": "300", "tariff_id": tariff["id"], "paid_at": paid_at, "bonus_months": 2, "confirm": True},
+        headers=h)).json()
+    assert p["months"] == 3 and p["bonus_months"] == 2
+    cust = (await client.get(f"/customers/{c['id']}", headers=h)).json()
+    assert _dt(cust["next_payment_at"]).month == 6  # January 10 + 3 paid + 2 free
+    # 0 by hand switches the tariff's own bonus off
+    p2 = (await client.post(f"/customers/{c['id']}/payments", json={
+        "amount": "300", "tariff_id": tariff["id"], "bonus_months": 0, "confirm": True}, headers=h)).json()
+    assert p2["bonus_months"] == 0

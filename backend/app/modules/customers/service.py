@@ -230,7 +230,10 @@ async def confirm_payment(session: AsyncSession, principal: Principal, payment: 
     tariff = await get_tariff(session, payment.tariff_id or customer.tariff_id)
     months = payment.months or (tariff.months if tariff and tariff.months else 1)
     # The tariff's free months come with its full period only (not with a custom number of months).
-    bonus = tariff.bonus_months if tariff and not tariff.is_trial and months == tariff.months else 0
+    if getattr(payment, "bonus_chosen", False) or payment.bonus_months:
+        bonus = payment.bonus_months or 0  # set by hand in the payment dialog
+    else:
+        bonus = tariff.bonus_months if tariff and not tariff.is_trial and months == tariff.months else 0
     now = utcnow()
     paid_at = payment.paid_at or now
 
