@@ -753,7 +753,7 @@ a.pay-kpi { text-decoration: none; }
 .modal.wide { max-width: min(760px, calc(100vw - 24px)); }
 img, video, iframe { max-width: 100%; }
 
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 60; width: 280px; max-width: 86vw; height: 100%;
@@ -849,7 +849,7 @@ img, video, iframe { max-width: 100%; }
 .lang-compact::after { content: ""; position: absolute; right: 9px; top: 50%; width: 5px; height: 5px; margin-top: -4px;
   border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(45deg); }
 .lang-compact select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   .topbar-brand { display: inline-flex; }
   .topbar .topbar-mark { display: block; width: 30px; height: 30px; }
 }
@@ -863,7 +863,12 @@ img, video, iframe { max-width: 100%; }
 @media (max-width: 380px) {
   .topbar-brand b { display: none; }
   .topbar .topbar-mark { display: block; }
+  /* the smallest phones: search becomes an icon, so nothing is squeezed or cut */
+  .topbar .search-btn { flex: none; width: 40px; padding: 0; justify-content: center; margin-left: auto; }
+  .topbar .search-btn .search-label { display: none; }
 }
+.topbar > * { flex-shrink: 0; }
+.topbar > .search-btn { flex-shrink: 1; }
 
 /* ================================================== chat: customer problems */
 .info-toggle { position: relative; }
@@ -1485,3 +1490,23 @@ a.au-obj { color: #1d6fd1; background: #eef5ff; } a.au-obj:hover { text-decorati
 .tg-gate .link-btn { justify-self: center; }
 .sec-card .tg-link { margin-top: 6px; max-width: 360px; }
 .code-step .code-note { font-size: 12.5px; line-height: 1.45; }
+
+/* ---------- Touch screens (phones, tablets): every control big enough for a finger (≥ 36–40px) ---------- */
+@media (pointer: coarse) {
+  .phone-acts .pa { min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+  .phone-line .phone-num { display: inline-flex; align-items: center; min-height: 36px; padding: 0 4px; margin: -4px -4px; }
+  .lead-del, .task-check, .rl-edit { min-width: 36px; min-height: 36px; }
+  .rl-seg button { min-height: 38px; }
+  .au-cats button { min-height: 36px; }
+  .rl-search input { min-height: 38px; }
+  .au-line .au-obj { display: inline-block; padding: 6px 0; margin: -6px 0; }
+  .toggle-chip, .au-check, label.check { min-height: 36px; align-items: center; }
+  .toggle-chip input[type="checkbox"], .au-check input[type="checkbox"], label.check input[type="checkbox"] { width: 18px; height: 18px; }
+  .switch input { inset: -6px -4px; } /* bigger hit area, same look */
+  .sec-banner, .link-btn { min-height: 36px; }
+}
+
+/* ---------- Small phones: no text below 11px ---------- */
+@media (max-width: 640px) {
+  .card .label, .ai-chip, .rl-sys, .rl-risk, .sess-this, .sess-2fa { font-size: 11px; }
+}

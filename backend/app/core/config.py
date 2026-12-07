@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     # API requests per minute for one signed-in session (anonymous: a quarter of it per address; 0 = no limit).
     # Sign-in and password reset have their own much stricter limits.
-    rate_limit_per_minute: int = 1200
+    rate_limit_per_minute: int = 3000
     # Reverse proxies in front of the API that append to X-Forwarded-For (nginx = 1). The client address is
     # read that many hops from the right, so a forged header sent by the client itself is ignored.
     trusted_proxies: int = 1
