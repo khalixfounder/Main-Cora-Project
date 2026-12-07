@@ -29,6 +29,13 @@ HEADERS = [
     # The API only ever answers with data: nothing it returns may run scripts or be framed.
     (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"),
 ]
+# The web app (served from the same address in the cloud): only its own scripts, no inline script,
+# the one outside frame it uses (an OpenStreetMap pin in chats), never framed itself.
+WEB_CSP = (b"content-security-policy",
+           b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+           b"media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
+           b"frame-src https://www.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'self'; "
+           b"frame-ancestors 'none'")
 HSTS = (b"strict-transport-security", b"max-age=63072000; includeSubDomains")
 
 
@@ -46,7 +53,9 @@ class SecurityHeaders:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 have = {k.lower() for k, _ in headers}
-                headers += [h for h in HEADERS if h[0] not in have]
+                web = not scope["path"].startswith("/api/")
+                headers += [(WEB_CSP if web and h[0] == b"content-security-policy" else h)
+                            for h in HEADERS if h[0] not in have]
                 if https:
                     headers.append(HSTS)
                 if scope["path"].startswith("/api/") and b"cache-control" not in have:

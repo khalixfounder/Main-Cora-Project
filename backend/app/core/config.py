@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     environment: str = "dev"
 
     database_url: str = "postgresql+asyncpg://cora:cora@localhost:5432/cora"
+    # The built web app, served by the API itself in a one-container cloud deploy (empty = not served).
+    static_dir: str | None = None
     # "null" disables connection pooling (used by tests and one-off scripts).
     db_pool: str = "default"
 
@@ -53,6 +55,10 @@ WEAK_SECRETS = {"", "change-me-in-production", "secret", "changeme", "test-secre
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
+    # Cloud databases hand out postgres:// or postgresql:// URLs: use the async driver for them.
+    for prefix in ("postgres://", "postgresql://"):
+        if s.database_url.startswith(prefix):
+            s.database_url = "postgresql+asyncpg://" + s.database_url[len(prefix):]
     if s.environment in ("prod", "production") and (s.jwt_secret in WEAK_SECRETS or len(s.jwt_secret) < 32):
         raise RuntimeError("JWT_SECRET must be a long random value in production (32+ characters)")
     return s

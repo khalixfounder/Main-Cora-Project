@@ -2,13 +2,16 @@ import asyncio
 import contextlib
 from contextlib import asynccontextmanager
 
+from pathlib import Path
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from app import models  # noqa: F401  (register all tables)
 from app.core import scheduler
 from app.core.config import get_settings
-from app.core.errors import install_error_handlers
+from app.core.errors import NotFound, install_error_handlers
 from app.core.middleware import RateLimit, SecurityHeaders
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import auth_router, roles_router, teams_router, users_router
@@ -70,7 +73,28 @@ def create_app() -> FastAPI:
     async def health() -> dict:
         return {"status": "ok"}
 
+    if settings.static_dir and Path(settings.static_dir, "index.html").is_file():
+        _serve_web(app, Path(settings.static_dir))
+
     return app
+
+
+def _serve_web(app: FastAPI, root: Path) -> None:
+    """The built web app from the same address as the API (one cloud service). Unknown paths get index.html,
+    so the app's own routes (/leads/3, /security...) open directly; /api/* never falls through to it."""
+    root = root.resolve()
+    index = root / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def web(path: str):
+        if path.startswith("api/"):
+            raise NotFound()
+        file = (root / path).resolve()
+        if path and file.is_file() and file.is_relative_to(root):
+            # hashed build files never change: cache them for a year; everything else is checked each time
+            cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+            return FileResponse(file, headers={"Cache-Control": cache})
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 app = create_app()
