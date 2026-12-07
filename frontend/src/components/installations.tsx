@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, toDateInput } from "../format";
+import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, regionLabel, toDateInput } from "../format";
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
@@ -131,7 +131,7 @@ export function InstallationForm({ customer, onClose, onSaved }: {
         <Field label={t("f.region")}>
           <select className="input" value={f.region} onChange={set("region")}>
             <option value="">—</option>
-            {settings?.regions.map((r) => <option key={r}>{r}</option>)}
+            {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
           </select>
         </Field>
         <Field label={t("f.address")}>
@@ -273,6 +273,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
     <Modal wide title={t("pay.modalTitle", { name: customer.business_name })} onClose={onClose}
       footer={
         <>
+          {(!plan || !amount) && <span className="foot-hint">{!plan ? t("pay.pickPeriod") : t("pay.enterAmount")}</span>}
           <button className="btn" onClick={onClose}>{t("common.cancel")}</button>
           <button className="btn primary" form="payment-form" disabled={busy || !plan || !amount}>
             {confirm ? t("pay.accept") : t("pay.enter")}
@@ -296,6 +297,8 @@ export function PaymentModal({ customer, onClose, onSaved }: {
             ))}
           </div>
           {plans.length === 0 && <div className="muted small">{t("pay.noTariffs")}</div>}
+          {plans.length > 0 && !plan && <div className="pay-hint"><Icon name="alert" size={14} /> {t("pay.pickPeriod")}</div>}
+          {plan && priceIn(plan, currency) === null && <div className="pay-hint soft"><Icon name="alert" size={14} /> {t("pay.noPriceHint")}</div>}
         </div>
         <div className="form-grid">
           <Field label={`${t("pay.amount")} (${t(`curName.${currency}`)})`} required>
@@ -417,7 +420,7 @@ export function CustomerTable({ items, showDue = true }: { items: Customer[]; sh
                   {c.phone ? <span className="with-ico">{c.phone}<PhoneActions phone={c.phone} sm /></span> : <span className="muted">—</span>}
                 </td>
                 <td>
-                  {c.region ? <span className="with-ico"><Icon name="pin" size={14} />{c.region}</span> : <span className="muted">—</span>}
+                  {c.region ? <span className="with-ico"><Icon name="pin" size={14} />{regionLabel(c.region)}</span> : <span className="muted">—</span>}
                 </td>
                 <td><SubBadge status={c.subscription_status} /></td>
                 {showDue && (

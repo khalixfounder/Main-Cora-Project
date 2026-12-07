@@ -3,7 +3,7 @@ import { Avatar } from "../components/installations";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
-import { fmtDateTime, roleName } from "../format";
+import { fmtDateTime, regionLabel, roleName } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
@@ -60,7 +60,7 @@ function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[
         <Field label={t("f.region")}>
           <select className="input" value={f.region} onChange={set("region")}>
             <option value="">—</option>
-            {settings?.regions.map((r) => <option key={r}>{r}</option>)}
+            {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
           </select>
         </Field>
         <Field label={t("f.tgId")} hint={t("f.tgId.hint")}><input className="input" value={f.tg_id} onChange={set("tg_id")} inputMode="numeric" /></Field>
@@ -111,7 +111,7 @@ export default function TeamPage() {
                 <tr key={u.id}>
                   <td><div className="biz"><Avatar name={u.full_name} size={36} /><div><div className="title">{u.full_name}</div>{u.is_superadmin && <span className="pill">{t("user.superadmin")}</span>}</div></div></td>
                   <td>{u.email}{u.phone && <div className="small muted card-phone">{u.phone}<PhoneActions phone={u.phone} sm /></div>}</td>
-                  <td className="hide-md">{u.region ?? "—"}</td>
+                  <td className="hide-md">{regionLabel(u.region)}</td>
                   <td>{u.is_active ? <Badge tone="success">{t("team.active")}</Badge> : <Badge>{t("team.disabled")}</Badge>}</td>
                   <td className="small-date hide-md">{fmtDateTime(u.last_login_at)}</td>
                   <td className="right nowrap">

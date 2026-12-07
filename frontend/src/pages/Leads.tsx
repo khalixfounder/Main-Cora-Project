@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
-import { daysLabel, pipelineLabel, sourceLabel, stageLabel } from "../format";
+import { daysLabel, pipelineLabel, regionLabel, sourceLabel, stageLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
@@ -72,7 +72,7 @@ export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () 
         <Field label={t("f.region")}>
           <select className="input" value={f.region} onChange={set("region")}>
             <option value="">—</option>
-            {settings?.regions.map((r) => <option key={r}>{r}</option>)}
+            {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
           </select>
         </Field>
         <Field label={t("lead.interest")}>
@@ -245,7 +245,7 @@ export default function LeadsPage() {
                     </div>
                     <div className="m">
                       <span>{sourceLabel(l.source)}</span>
-                      {l.region && <span>{l.region}</span>}
+                      {l.region && <span>{regionLabel(l.region)}</span>}
                       <span>{userName(l.responsible_id)}</span>
                     </div>
                     {l.last_touch_at && <div className="m">{t("lead.lastTouch")}: {daysLabel(l.last_touch_at)}</div>}

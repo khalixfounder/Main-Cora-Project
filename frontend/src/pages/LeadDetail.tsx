@@ -6,7 +6,7 @@ import { ChatCard } from "../components/chat";
 import { TaskList } from "../components/tasks";
 import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
 import { checkDeal, ContractFields, emptyContract, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "../components/contract";
-import { fmtDateTime, sourceLabel, stageLabel } from "../format";
+import { fmtDateTime, regionLabel, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { BotInfo, Lead, LeadEvent, Pipeline } from "../types";
@@ -201,7 +201,7 @@ export default function LeadDetailPage() {
               <dt>{t("lead.company")}</dt><dd>{l.company ?? "—"}</dd>
               <dt>{t("lead.contact")}</dt><dd>{l.contact_name ?? "—"}</dd>
               <dt>{t("f.phone")}</dt><dd><PhoneLine phone={l.phone} /></dd>
-              <dt>{t("f.region")}</dt><dd>{l.region ?? "—"}</dd>
+              <dt>{t("f.region")}</dt><dd>{regionLabel(l.region)}</dd>
               <dt>{t("col.responsible")}</dt><dd>{userName(l.responsible_id)}</dd>
               <dt>{t("common.createdAt")}</dt><dd>{fmtDateTime(l.created_at)}</dd>
               <dt>{t("lead.lastTouch")}</dt><dd>{fmtDateTime(l.last_touch_at)}</dd>

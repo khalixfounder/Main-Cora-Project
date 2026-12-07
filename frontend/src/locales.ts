@@ -524,6 +524,9 @@ const T: Record<string, Row> = {
   ],
   "pay.period": ["Muddat", "Мӯҳлат", "Срок", "Period"],
   "pay.noPrice": ["narx yo'q", "нарх нест", "без цены", "no price"],
+  "pay.pickPeriod": ["Avval muddatni tanlang (1, 3, 6… oy)", "Аввал мӯҳлатро интихоб кунед (1, 3, 6… моҳ)", "Сначала выберите срок (1, 3, 6… мес.)", "Choose the period first (1, 3, 6… months)"],
+  "pay.noPriceHint": ["Bu tarifga narx qo'yilmagan — summani o'zingiz yozing yoki Sozlamalar → Tariflarda narx kiriting", "Барои ин тариф нарх нест — маблағро худатон нависед ё дар Танзимот → Тарифҳо нарх гузоред", "У тарифа нет цены — введите сумму вручную или укажите цену в Настройки → Тарифы", "This tariff has no price — type the amount or set a price in Settings → Tariffs"],
+  "pay.enterAmount": ["Summani kiriting", "Маблағро ворид кунед", "Введите сумму", "Enter the amount"],
   "pay.noTariffs": [
     "Faol tarif yo'q. Sozlamalarda tarif qo'shing.",
     "Тарифи фаъол нест. Дар танзимот тариф илова кунед.",

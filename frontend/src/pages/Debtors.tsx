@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { Avatar, PaymentModal } from "../components/installations";
 import { ErrorBox, Icon, Spinner } from "../components/ui";
-import { fmtDate, fmtMoney, plural } from "../format";
+import { fmtDate, fmtMoney, plural, regionLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
@@ -159,7 +159,7 @@ export default function DebtorsPage() {
             </div>
             <select className="input" value={region} onChange={(e) => set({ region: e.target.value })}>
               <option value="">{t("filter.allRegions")}</option>
-              {settings?.regions.map((r) => <option key={r}>{r}</option>)}
+              {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
             </select>
             {users.length > 1 && (
               <select className="input" value={user} onChange={(e) => set({ user: e.target.value })}>
@@ -198,7 +198,7 @@ export default function DebtorsPage() {
                               <div className="biz-meta">
                                 {c.owner_name && <span>{c.owner_name}</span>}
                                 {d.tariff_name && <span className="chip">{d.tariff_name}</span>}
-                                {c.region && <span>{c.region}</span>}
+                                {c.region && <span>{regionLabel(c.region)}</span>}
                               </div>
                             </div>
                           </div>

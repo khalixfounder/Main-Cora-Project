@@ -1525,3 +1525,9 @@ a.au-obj { color: #1d6fd1; background: #eef5ff; } a.au-obj:hover { text-decorati
 .btn.danger { background: #d1343a; border-color: #d1343a; color: #fff; }
 .btn.danger:hover { background: #b82a30; border-color: #b82a30; }
 .modal-foot .grow { flex: 1; }
+
+/* payment dialog: say why the button is waiting */
+.pay-hint { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #fff3db; color: #8a5a00; font-size: 13px; font-weight: 600; }
+.pay-hint.soft { background: #eaf5fd; color: #135a85; }
+.modal-foot .foot-hint { margin-right: auto; color: var(--muted); font-size: 12.5px; }
+@media (max-width: 640px) { .modal-foot .foot-hint { display: none; } }

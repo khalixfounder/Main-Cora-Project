@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "../auth";
 import { ErrorBox, Spinner } from "../components/ui";
-import { fmtMoneyMap, sourceLabel } from "../format";
+import { fmtMoneyMap, regionLabel, sourceLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { SubStatus } from "../types";
@@ -102,7 +102,7 @@ export default function ReportsPage() {
           </div>
           <div className="card card-pad">
             <h3 style={{ marginBottom: 12 }}>{t("rep.byRegion")}</h3>
-            <Bars data={leads.data.by_region} />
+            <Bars data={Object.fromEntries(Object.entries(leads.data.by_region).map(([k, v]) => [regionLabel(k), v]))} />
           </div>
           <div className="card card-pad">
             <h3 style={{ marginBottom: 12 }}>{t("rep.byUser")}</h3>

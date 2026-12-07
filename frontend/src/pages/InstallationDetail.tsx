@@ -6,7 +6,7 @@ import { InstallationForm, PaymentModal } from "../components/installations";
 import { DealCard } from "../components/contract";
 import { TaskList } from "../components/tasks";
 import { Empty, ErrorBox, Modal, PaymentBadge, Spinner, SubBadge, useAction } from "../components/ui";
-import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, tariffLabel } from "../format";
+import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, regionLabel, tariffLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { AuditRow, Customer, Page, Payment, Subscription, Tariff } from "../types";
@@ -187,7 +187,7 @@ export default function InstallationDetailPage() {
             <dl className="kv">
               <dt>{t("f.ownerName")}</dt><dd>{c.owner_name ?? "—"}</dd>
               <dt>{t("f.phone")}</dt><dd><PhoneLine phone={c.phone} /></dd>
-              <dt>{t("f.region")}</dt><dd>{c.region ?? "—"}</dd>
+              <dt>{t("f.region")}</dt><dd>{regionLabel(c.region)}</dd>
               <dt>{t("f.address")}</dt><dd>{c.address ?? "—"}</dd>
               <dt>{t("f.businessType")}</dt><dd>{c.business_type ?? "—"}</dd>
               <dt>{t("f.product")}</dt><dd>{c.product ?? "—"}</dd>
