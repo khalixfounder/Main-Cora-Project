@@ -48,6 +48,13 @@ def _visible(conv, principal: Principal, write: bool = False):
     return or_(*conds) if conds else false()
 
 
+def _is_new():
+    """An open lead still in the first stage of its pipeline: nobody has worked on it yet."""
+    first = (select(PipelineStage.id).where(PipelineStage.pipeline_id == Lead.pipeline_id)
+             .order_by(PipelineStage.position, PipelineStage.id).limit(1).scalar_subquery())
+    return and_(Lead.status == "open", Lead.archived_at.is_(None), Lead.stage_id == first)
+
+
 def _require_any(principal: Principal = Depends(get_principal)) -> Principal:
     if not (principal.has("support.view") or principal.has("leads.view")):
         raise PermissionDenied("No access to chats", code="forbidden")
@@ -57,7 +64,7 @@ def _require_any(principal: Principal = Depends(get_principal)) -> Principal:
 @router.get("")
 async def list_chats(
     q: str | None = Query(None, max_length=200),
-    kind: str = Query("all", pattern="^(all|support|lead)$"),
+    kind: str = Query("all", pattern="^(all|support|lead|new|customer)$"),
     responsible_id: int | None = None,
     limit: int = Query(40, ge=1, le=100),
     offset: int = Query(0, ge=0),
@@ -81,6 +88,13 @@ async def list_chats(
         where.append(exists().where(SupportTicket.conversation_id == conv))
     elif kind == "lead":
         where.append(exists().where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id == conv))
+    elif kind == "new":
+        where.append(exists().where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id == conv, _is_new()))
+    elif kind == "customer":
+        where.append(or_(
+            exists().where(Lead.external_source.in_(CHAT_SOURCES), Lead.external_id == conv, Lead.customer_id.is_not(None)),
+            exists().where(SupportTicket.conversation_id == conv, SupportTicket.customer_id.is_not(None)),
+        ))
     if responsible_id:
         where.append(or_(
             exists().where(SupportTicket.conversation_id == conv, SupportTicket.responsible_id == responsible_id),
@@ -148,9 +162,63 @@ async def _describe(session: AsyncSession, rows) -> list[dict]:
             "ticket": {"id": t.id, "status": t.status, "problem": t.problem} if t else None,
             "lead": {"id": l.id, "status": l.status, "stage": stages[l.stage_id].name if l.stage_id in stages else None} if l else None,
             "rating": bot.get("rating"),
+            "customer_id": (l.customer_id if l else None) or (t.customer_id if t else None),
             "staff": sorted(staff),
         })
     return out
+
+
+@router.get("/contacts")
+async def chat_contacts(
+    kind: str = Query("lead", pattern="^(new|lead|customer)$"),
+    q: str | None = Query(None, max_length=200),
+    limit: int = Query(40, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    principal: Principal = Depends(_require_any),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Leads and installed customers that have no conversation in the bot yet: reached by phone or Telegram."""
+    from app.modules.customers.models import Customer
+
+    p = like(q.strip()) if q and q.strip() else None
+    if kind in ("new", "lead"):
+        if not principal.has("leads.view"):
+            return {"items": [], "total": 0, "limit": limit, "offset": offset}
+        where = [Lead.archived_at.is_(None), Lead.status == "open",
+                 or_(Lead.external_source.is_(None), Lead.external_source.not_in(CHAT_SOURCES)),
+                 scope_filter(principal, "leads.view", Lead.responsible_id, Lead.region)]
+        if kind == "new":
+            where.append(_is_new())
+        if p:
+            where.append(or_(Lead.title.ilike(p), Lead.contact_name.ilike(p), Lead.phone.ilike(p), Lead.company.ilike(p)))
+        total = await session.scalar(select(func.count()).select_from(Lead).where(*where)) or 0
+        rows = (await session.scalars(select(Lead).where(*where).order_by(Lead.created_at.desc())
+                                      .limit(limit).offset(offset))).all()
+        stages = {s.id: s.name for s in await session.scalars(
+            select(PipelineStage).where(PipelineStage.id.in_({r.stage_id for r in rows} or {0})))}
+        items = [{"type": "lead", "id": r.id, "name": r.title, "contact": r.contact_name, "phone": r.phone,
+                  "source": r.source, "stage": stages.get(r.stage_id), "status": r.status,
+                  "responsible_id": r.responsible_id, "at": r.created_at} for r in rows]
+        return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+    if not principal.has("customers.view"):
+        return {"items": [], "total": 0, "limit": limit, "offset": offset}
+    talked = or_(
+        exists().where(Lead.customer_id == Customer.id, Lead.external_source.in_(CHAT_SOURCES)),
+        exists().where(SupportTicket.customer_id == Customer.id),
+    )
+    where = [Customer.archived_at.is_(None), ~talked,
+             scope_filter(principal, "customers.view", Customer.attached_user_id, Customer.region)]
+    if p:
+        where.append(or_(Customer.business_name.ilike(p), Customer.owner_name.ilike(p), Customer.phone.ilike(p)))
+    total = await session.scalar(select(func.count()).select_from(Customer).where(*where)) or 0
+    rows = (await session.scalars(select(Customer).where(*where)
+                                  .order_by(Customer.installed_at.desc().nulls_last(), Customer.id.desc())
+                                  .limit(limit).offset(offset))).all()
+    items = [{"type": "customer", "id": r.id, "name": r.business_name, "contact": r.owner_name, "phone": r.phone,
+              "status": r.subscription_status, "responsible_id": r.attached_user_id,
+              "at": r.installed_at or r.created_at} for r in rows]
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 async def _conversation(session: AsyncSession, principal: Principal, conv: str, write: bool = False):

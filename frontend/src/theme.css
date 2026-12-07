@@ -1538,3 +1538,24 @@ a.au-obj { color: #1d6fd1; background: #eef5ff; } a.au-obj:hover { text-decorati
 .bonus-note { color: #b25e00; margin-top: 4px; font-weight: 600; }
 .del-reassign { margin-top: 14px; display: grid; gap: 8px; }
 .del-holds { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* chat tabs: the bot inbox, leads, team and installed customers side by side */
+.chat-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #edf1f7; border-radius: 12px; }
+.chat-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; font: inherit;
+  font-size: 13px; font-weight: 600; color: var(--text-2); padding: 7px 6px; border-radius: 9px; cursor: pointer; white-space: nowrap; min-width: 0; }
+.chat-tabs button:hover { color: var(--text); background: rgba(255, 255, 255, 0.6); }
+.chat-tabs button.on { background: #fff; color: var(--accent); box-shadow: 0 1px 3px rgba(12, 31, 61, 0.14); }
+.chat-tabs .tab-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e11d48; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.mini-tag.inst { background: #e9f8ef; color: #15803d; }
+.mini-tag.staff { background: #f4f1ff; color: #5b3fd6; }
+.head-status.staff { background: #f4f1ff; color: #5b3fd6; }
+.mini-count.hot { background: #1d6fd1; color: #fff; }
+.chat-item.unread .chat-item-name, .chat-item.unread .chat-preview { color: var(--text); font-weight: 700; }
+.chats-divider { display: flex; align-items: center; gap: 8px; padding: 14px 16px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3, #8a94a6); }
+.chats-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.chat-empty-note { margin: auto; color: var(--text-2); font-size: 14px; text-align: center; padding: 24px; }
+.contact-pane { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px 24px; text-align: center; overflow: auto; }
+.contact-pane h3 { margin: 6px 0 0; font-size: 20px; }
+.contact-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.contact-note { max-width: 360px; }
+@media (max-width: 380px) { .chat-tabs button { font-size: 12px; gap: 4px; } }

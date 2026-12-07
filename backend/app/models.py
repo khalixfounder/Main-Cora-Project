@@ -5,6 +5,7 @@ from app.modules.audit.models import AuditLog
 from app.modules.auth.models import (
     LoginAttempt, LoginChallenge, Permission, RefreshToken, Role, RolePermission, Team, User, UserRole, UserSession,
 )
+from app.modules.chats.models import StaffMessage
 from app.modules.crm.models import Lead, LeadEvent, Pipeline, PipelineStage, Task
 from app.modules.customers.models import Customer, CustomerContract, Payment, Subscription, Tariff
 from app.modules.integrations.models import BotCommand, BotFile, BotMessage, IntegrationAccount, IntegrationEvent
@@ -16,4 +17,5 @@ __all__ = [
     "Base", "AuditLog", "Permission", "RefreshToken", "Role", "RolePermission", "Team", "User", "UserRole",
     "Lead", "LeadEvent", "Pipeline", "PipelineStage", "Task", "Customer", "CustomerContract", "Payment", "Subscription", "Tariff",
     "Notification", "SystemSetting", "IntegrationEvent", "BotMessage", "BotCommand", "BotFile", "SupportTicket", "IntegrationAccount", "UserSession", "LoginAttempt", "LoginChallenge",
+    "StaffMessage",
 ]

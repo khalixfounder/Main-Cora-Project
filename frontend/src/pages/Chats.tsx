@@ -10,8 +10,12 @@ import { useI18n } from "../i18n";
 import type { ChatItem, Page } from "../types";
 import { TicketBadge } from "./Support";
 import { PhoneActions, telHref } from "../components/phone";
+import { ContactView, StaffChatView, type Contact, type StaffChatItem } from "../components/staffchat";
 
-const KINDS = ["all", "support", "lead"] as const;
+// "Hammasi" is the bot inbox, newest first, like Telegram; the rest are one tap away.
+const KINDS = ["all", "new", "lead", "staff", "customer", "support"] as const;
+type Kind = (typeof KINDS)[number];
+const KIND_ICON: Record<Kind, string> = { all: "chat", new: "spark", lead: "funnel", staff: "users", customer: "store", support: "lifebuoy" };
 const LANG_NAMES: Record<string, string> = { uz: "O'zbek", tj: "Тоҷикӣ", tg: "Тоҷикӣ", ru: "Русский", en: "English" };
 const TAG_ICON: Record<string, string> = { photo: "image", video: "image", animation: "image", video_note: "image", voice: "mic",
   audio: "mic", file: "file", document: "file", location: "pin", sticker: "image" };
@@ -160,14 +164,20 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
 
 export default function ChatsPage() {
   const { t } = useI18n();
-  const { users, userName } = useAuth();
+  const { userName, can } = useAuth();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const dq = useDebounced(q);
-  const kind = (params.get("kind") as (typeof KINDS)[number]) ?? "all";
-  const user = params.get("user") ?? "";
+  const botAccess = can("support.view") || can("leads.view");
+  const kinds = KINDS.filter((k) => k === "staff" || (k === "support" ? can("support.view")
+    : k === "customer" ? can("customers.view") || can("support.view") : k === "all" ? botAccess : can("leads.view")));
+  const asked = params.get("kind") as Kind | null;
+  const kind: Kind = asked && kinds.includes(asked) ? asked : (botAccess ? "all" : "staff");
   const selected = params.get("c");
+  const person = params.get("u");
+  const contactKey = params.get("p");
   const [limit, setLimit] = useState(40);
+  const withContacts = kind === "new" || kind === "lead" || kind === "customer";
 
   const set = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -178,54 +188,82 @@ export default function ChatsPage() {
     setParams(next, { replace: true });
   };
 
-  const list = useApi<Page<ChatItem>>("/chats", { q: dq, kind, responsible_id: user, limit });
+  const list = useApi<Page<ChatItem>>(kind !== "staff" && botAccess ? "/chats" : null, { q: dq, kind, limit });
+  const contacts = useApi<Page<Contact>>(withContacts ? "/chats/contacts" : null, { q: dq, kind, limit: 100 });
+  const staff = useApi<{ items: StaffChatItem[]; total: number; unread: number }>("/chats/staff", { q: kind === "staff" ? dq : "" });
 
   useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === "visible") list.reload(); }, 20_000);
+    const id = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (kind !== "staff") list.reload();
+      staff.reload();
+    }, kind === "staff" ? 8_000 : 20_000);
     return () => clearInterval(id);
-  }, [list.reload]);
+  }, [list.reload, staff.reload, kind]);
 
   const items = list.data?.items ?? [];
+  const people = staff.data?.items ?? [];
+  const extra = contacts.data?.items ?? [];
+  const contact = contactKey ? extra.find((x) => `${x.type}:${x.id}` === contactKey) ?? null : null;
+  const total = kind === "staff" ? staff.data?.total : withContacts ? (list.data?.total ?? 0) + (contacts.data?.total ?? 0) : list.data?.total;
+  const open = (changes: Record<string, string | null>) => set({ c: null, u: null, p: null, ...changes });
+  const hasPane = !!(selected || person || contact);
 
   return (
     <>
       <div className="page-head">
         <div className="grow">
-          <h1>{t("nav.chats")} {list.data && <span className="count-pill">{list.data.total}</span>}</h1>
+          <h1>{t("nav.chats")} {total !== undefined && <span className="count-pill">{total}</span>}</h1>
         </div>
       </div>
 
-      <div className={`chats-layout card${selected ? " has-chat" : ""}`}>
+      <div className={`chats-layout card${hasPane ? " has-chat" : ""}`}>
         <aside className="chats-list">
           <div className="chats-tools">
             <div className="search-box">
               <Icon name="search" size={16} />
-              <input className="input" placeholder={t("chats.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+              <input className="input" placeholder={kind === "staff" ? t("chats.searchStaff") : t("chats.search")} value={q} onChange={(e) => setQ(e.target.value)} />
               {q && <button className="clear-x" onClick={() => setQ("")} aria-label="clear"><Icon name="x" size={14} /></button>}
             </div>
-            <div className="row" style={{ gap: 8 }}>
-              <div className="seg grow">
-                {KINDS.map((k) => (
-                  <button key={k} className={kind === k ? "on" : ""} onClick={() => set({ kind: k === "all" ? null : k })}>{t(`chats.kind.${k}`)}</button>
-                ))}
-              </div>
-              {users.length > 1 && (
-                <select className="input sm" value={user} onChange={(e) => set({ user: e.target.value || null })} aria-label={t("col.responsible")}>
-                  <option value="">{t("filter.allUsers")}</option>
-                  {users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
-                </select>
-              )}
+            <div className="chat-tabs" role="tablist">
+              {kinds.map((k) => (
+                <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""}
+                  onClick={() => set({ kind: k === "all" ? null : k, c: null, u: null, p: null })}>
+                  <Icon name={KIND_ICON[k]} size={14} /> {t(`chats.kind.${k}`)}
+                  {k === "staff" && !!staff.data?.unread && <span className="tab-count">{staff.data.unread}</span>}
+                </button>
+              ))}
             </div>
           </div>
           <div className="chats-items">
-            {list.error && <div className="card-pad"><ErrorBox error={list.error} /></div>}
-            {list.loading && !list.data ? <Spinner /> : items.length ? (
+            {kind === "staff" ? (
+              !staff.data ? <Spinner /> : people.length ? people.map((u) => (
+                <button key={u.user_id} className={`chat-item${person === String(u.user_id) ? " on" : ""}${u.unread ? " unread" : ""}`}
+                  onClick={() => open({ u: String(u.user_id) })}>
+                  <Avatar name={u.name} size={40} />
+                  <span className="chat-item-body">
+                    <span className="chat-item-top">
+                      <b className="chat-item-name">{u.name}</b>
+                      {u.last_at && <span className="chat-item-time">{when(u.last_at)}</span>}
+                    </span>
+                    <span className="chat-preview">
+                      {u.last_text ? <>{u.last_mine && <b>{t("chats.you")}: </b>}{u.last_text}</> : <span className="muted">{t("chats.startTalk")}</span>}
+                    </span>
+                    <span className="chat-item-tags">
+                      <span className="mini-tag staff"><Icon name="users" size={11} /> {u.is_superadmin ? t("user.superadmin") : t("chats.colleague")}</span>
+                      {u.unread > 0 && <span className="mini-count hot">{u.unread}</span>}
+                    </span>
+                  </span>
+                </button>
+              )) : <div className="empty-state sm"><div className="empty-ico"><Icon name="users" size={24} /></div><h3>{t("chats.staffNone")}</h3></div>
+            ) : (
               <>
-                {items.map((c) => {
+                {list.error && <div className="card-pad"><ErrorBox error={list.error} /></div>}
+                {list.loading && !list.data ? <Spinner /> : items.map((c) => {
                   const owner = userName(c.responsible_id);
                   return (
                     <button key={c.conversation_id} className={`chat-item${selected === c.conversation_id ? " on" : ""}`}
-                      onClick={() => set({ c: c.conversation_id })}>
+                      onClick={() => open({ c: c.conversation_id })}>
                       <Avatar name={c.name} size={40} />
                       <span className="chat-item-body">
                         <span className="chat-item-top">
@@ -234,8 +272,9 @@ export default function ChatsPage() {
                         </span>
                         <Preview c={c} />
                         <span className="chat-item-tags">
+                          {c.customer_id && <span className="mini-tag inst"><Icon name="store" size={11} /> {t("chats.installed")}</span>}
                           {c.ticket && <span className={`mini-tag t-${c.ticket.status}`}><Icon name="lifebuoy" size={11} /> {t(`ticket.${c.ticket.status}`)}</span>}
-                          {c.lead && <span className="mini-tag lead"><Icon name="funnel" size={11} /> {c.lead.stage ? stageLabel(c.lead.stage) : t("chats.lead")}</span>}
+                          {c.lead && !c.customer_id && <span className="mini-tag lead"><Icon name="funnel" size={11} /> {c.lead.stage ? stageLabel(c.lead.stage) : t("chats.lead")}</span>}
                           {owner && owner !== "—" && <span className="mini-tag plain">{owner}</span>}
                           <span className="mini-count">{c.count}</span>
                         </span>
@@ -248,20 +287,53 @@ export default function ChatsPage() {
                     {t("chats.more")}
                   </button>
                 )}
+                {withContacts && extra.length > 0 && (
+                  <>
+                    <div className="chats-divider"><span>{t("chats.noBotChatGroup")} · {contacts.data?.total}</span></div>
+                    {extra.map((x) => {
+                      const key = `${x.type}:${x.id}`;
+                      const owner = userName(x.responsible_id);
+                      return (
+                        <button key={key} className={`chat-item${contactKey === key ? " on" : ""}`} onClick={() => open({ p: key })}>
+                          <Avatar name={x.name} size={40} />
+                          <span className="chat-item-body">
+                            <span className="chat-item-top">
+                              <b className="chat-item-name">{x.name}</b>
+                              <span className="chat-item-time">{when(x.at)}</span>
+                            </span>
+                            <span className="chat-preview muted">{x.phone ?? x.contact ?? "—"}</span>
+                            <span className="chat-item-tags">
+                              {x.type === "lead"
+                                ? <span className="mini-tag lead"><Icon name="funnel" size={11} /> {x.stage ? stageLabel(x.stage) : t("chats.lead")}</span>
+                                : <span className="mini-tag inst"><Icon name="store" size={11} /> {t(`sub.${x.status}`)}</span>}
+                              {x.source && <span className="mini-tag plain">{sourceLabel(x.source)}</span>}
+                              {owner && owner !== "—" && <span className="mini-tag plain">{owner}</span>}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+                {list.data && !items.length && !(withContacts && extra.length) && !(withContacts && !contacts.data) && (
+                  <div className="empty-state sm">
+                    <div className="empty-ico"><Icon name="chat" size={24} /></div>
+                    <h3>{t("chats.empty")}</h3>
+                    <p>{q || kind !== "all" ? t("inst.empty.filtered") : t("chats.empty.hint")}</p>
+                  </div>
+                )}
               </>
-            ) : (
-              <div className="empty-state sm">
-                <div className="empty-ico"><Icon name="chat" size={24} /></div>
-                <h3>{t("chats.empty")}</h3>
-                <p>{q || kind !== "all" || user ? t("inst.empty.filtered") : t("chats.empty.hint")}</p>
-              </div>
             )}
           </div>
         </aside>
 
         <section className="chats-pane">
-          {selected ? (
-            <ChatView key={selected} conv={selected} onBack={() => set({ c: null })} />
+          {person ? (
+            <StaffChatView key={`u${person}`} userId={Number(person)} onBack={() => open({})} onRead={staff.reload} />
+          ) : contact ? (
+            <ContactView key={contactKey!} c={contact} onBack={() => open({})} />
+          ) : selected ? (
+            <ChatView key={selected} conv={selected} onBack={() => open({})} />
           ) : (
             <div className="chats-placeholder">
               <div className="empty-ico"><Icon name="chat" size={30} /></div>

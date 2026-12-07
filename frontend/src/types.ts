@@ -194,6 +194,7 @@ export type BotMessage = { id: number; role: string; text: string; sent_at: stri
 
 export type ChatItem = {
   conversation_id: string;
+  customer_id?: number | null;
   name: string;
   phone: string | null;
   channel: string | null;

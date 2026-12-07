@@ -62,7 +62,7 @@ export default function App() {
         <Route path="support/:id" element={<Guard perm="support.view"><SupportDetailPage /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><ReportsPage /></Guard>} />
         <Route path="analytics" element={<Guard perm="reports.view"><AnalyticsPage /></Guard>} />
-        <Route path="chats" element={<Guard perm={["support.view", "leads.view"]}><ChatsPage /></Guard>} />
+        <Route path="chats" element={<ChatsPage />} />
         <Route path="team" element={<Guard perm="users.view"><TeamPage /></Guard>} />
         <Route path="roles" element={<Guard perm="roles.manage"><RolesPage /></Guard>} />
         <Route path="settings" element={<Guard perm="tariffs.manage"><SettingsPage /></Guard>} />

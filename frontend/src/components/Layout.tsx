@@ -22,6 +22,11 @@ export function Layout() {
   const mainRef = useRef<HTMLDivElement>(null);
   const counts = useApi<{ overdue: { total: number } }>(can("customers.view") ? "/reports/dashboard" : null);
   const support = useApi<{ active: number }>(can("support.view") ? "/support/counts" : null);
+  const teamUnread = useApi<{ count: number }>("/chats/staff/unread");
+  useEffect(() => {
+    const id = setInterval(() => { if (document.visibilityState === "visible") teamUnread.reload(); }, 30_000);
+    return () => clearInterval(id);
+  }, [teamUnread.reload]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -50,6 +55,7 @@ export function Layout() {
   useEffect(() => {
     counts.reload();
     support.reload();
+    teamUnread.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
@@ -69,7 +75,7 @@ export function Layout() {
         { to: "/leads", label: t("nav.leads"), icon: "funnel", perm: "leads.view" },
         { to: "/tasks", label: t("nav.tasks"), icon: "check", perm: "tasks.view" },
         { to: "/support", label: t("nav.support"), icon: "lifebuoy", perm: "support.view", badge: support.data?.active },
-        { to: "/chats", label: t("nav.chats"), icon: "chat", perm: ["support.view", "leads.view"] },
+        { to: "/chats", label: t("nav.chats"), icon: "chat", badge: teamUnread.data?.count },
       ],
     },
     {
@@ -155,7 +161,7 @@ const QUICK: { to: string; label: string; icon: string; perm: string | string[] 
   { to: "/installations", label: "nav.installations", icon: "store", perm: "customers.view" },
   { to: "/leads", label: "nav.leads", icon: "funnel", perm: "leads.view" },
   { to: "/support", label: "nav.support", icon: "lifebuoy", perm: "support.view" },
-  { to: "/chats", label: "nav.chats", icon: "chat", perm: ["support.view", "leads.view"] },
+  { to: "/chats", label: "nav.chats", icon: "chat", perm: [] },
   { to: "/payments", label: "nav.payments", icon: "card", perm: "payments.view" },
   { to: "/debtors", label: "nav.debtors", icon: "alert", perm: "customers.view" },
   { to: "/tasks", label: "nav.tasks", icon: "check", perm: "tasks.view" },
@@ -204,7 +210,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
         { title: t("nav.team"), rows: res.users.map((h) => ({ key: `u${h.id}`, title: h.title, phone: h.phone, icon: "users", tone: "green", path: "/team" })) },
       ].filter((g) => g.rows.length)
     : [
-        { title: t("search.quick"), rows: QUICK.filter((x) => (Array.isArray(x.perm) ? x.perm.some(can) : can(x.perm)))
+        { title: t("search.quick"), rows: QUICK.filter((x) => (Array.isArray(x.perm) ? !x.perm.length || x.perm.some(can) : can(x.perm)))
             .map((x) => ({ key: x.to, title: t(x.label), icon: x.icon, tone: "plain", path: x.to })) },
       ];
   const flat = groups.flatMap((g) => g.rows);

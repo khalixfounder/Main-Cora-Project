@@ -441,6 +441,9 @@ async def create_user(
     session.add(user)
     await session.flush()
     role_ids = await _set_roles(session, user.id, data.role_ids)
+    from app.modules.chats.welcome import welcome_new_employee
+
+    await welcome_new_employee(session, user, role_ids)
     record(
         session,
         actor_id=principal.id,
