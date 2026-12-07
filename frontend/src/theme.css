@@ -1510,3 +1510,6 @@ a.au-obj { color: #1d6fd1; background: #eef5ff; } a.au-obj:hover { text-decorati
 @media (max-width: 640px) {
   .card .label, .ai-chip, .rl-sys, .rl-risk, .sess-this, .sess-2fa { font-size: 11px; }
 }
+.sec-banner { background: #eaf5fd; color: #135a85; border-color: #b9dcf3; }
+.sec-banner a { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; flex: 1; min-width: 0; }
+.sec-banner-x { border: 0; background: transparent; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 6px; min-width: 32px; min-height: 32px; }

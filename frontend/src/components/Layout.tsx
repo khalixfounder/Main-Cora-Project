@@ -13,6 +13,7 @@ import { Icon } from "./ui";
 type NavItem = { to: string; label: string; icon: string; perm?: string | string[]; badge?: number };
 
 export function Layout() {
+  const [tgHidden, setTgHidden] = useState(() => sessionStorage.getItem("cora.tgBanner") === "1");
   const { me, can, logout } = useAuth();
   const { t } = useI18n();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -131,8 +132,12 @@ export function Layout() {
           <NotificationsBell />
         </header>
         <main className="content">
-          {me?.security_warning === "link_telegram" && (
-            <Link to="/security" className="sec-banner"><Icon name="alert" size={16} /> {t("sec.banner.tg")}</Link>
+          {me && !me.user.tg_id && !tgHidden && (
+            <div className="sec-banner">
+              <Link to="/security"><Icon name="send" size={16} /> {t("sec.banner.tg")}</Link>
+              <button className="sec-banner-x" aria-label="×"
+                onClick={() => { sessionStorage.setItem("cora.tgBanner", "1"); setTgHidden(true); }}>×</button>
+            </div>
           )}
           <Outlet />
         </main>
