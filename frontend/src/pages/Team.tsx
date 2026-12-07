@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Avatar } from "../components/installations";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { Badge, Empty, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
+import { Badge, ConfirmDelete, Empty, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
 import { fmtDateTime, regionLabel, roleName } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
@@ -89,6 +89,7 @@ export default function TeamPage() {
   const users = useApi<{ items: User[] }>("/users", { limit: 500 });
   const roles = useApi<Role[]>("/roles");
   const [editing, setEditing] = useState<User | null | "new">(null);
+  const [removing, setRemoving] = useState<User | null>(null);
   const { run } = useAction();
 
   const open = async (u: User) => setEditing(await api.get<User>(`/users/${u.id}`));
@@ -124,6 +125,11 @@ export default function TeamPage() {
                             {u.is_active ? t("team.disable") : t("team.enable")}
                           </button>
                         )}
+                        {u.id !== me?.user.id && (
+                          <button className="icon-btn del" title={t("team.delete")} aria-label={t("team.delete")} onClick={() => setRemoving(u)}>
+                            <Icon name="trash" size={17} />
+                          </button>
+                        )}
                       </>
                     )}
                   </td>
@@ -133,10 +139,54 @@ export default function TeamPage() {
           </table>
           </div>
         )}
+        {removing && users.data && (
+          <DeleteMember user={removing} others={users.data.items.filter((x) => x.id !== removing.id && x.is_active)}
+            onClose={() => setRemoving(null)} onDone={saved} />
+        )}
       </div>
       {editing && (
         <UserForm user={editing === "new" ? undefined : editing} roles={roles.data ?? []} onClose={() => setEditing(null)} onSaved={saved} />
       )}
     </>
+  );
+}
+
+type Holdings = { leads: number; tasks: number; customers: number; tickets: number };
+
+/** Deleting a person for good: whatever they were responsible for goes to someone else first. */
+function DeleteMember({ user, others, onClose, onDone }: { user: User; others: User[]; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const held = useApi<Holdings>(`/users/${user.id}/holdings`);
+  const [to, setTo] = useState<string>("");
+  const h = held.data;
+  const any = !!h && h.leads + h.tasks + h.customers + h.tickets > 0;
+  const must = !!h && h.leads + h.tasks > 0;
+  return (
+    <ConfirmDelete title={t("team.delete")} name={user.full_name} text={t("team.deleteText")} disabled={!h || (must && !to)}
+      onClose={onClose}
+      onConfirm={async () => {
+        await api.del(`/users/${user.id}${to ? `?reassign_to=${to}` : ""}`);
+        toast(t("common.deleted"));
+        onDone();
+      }}>
+      {!h ? <Spinner /> : any && (
+        <div className="del-reassign">
+          <div className="small muted">{t("team.holds")}</div>
+          <div className="del-holds">
+            {h.leads > 0 && <span className="chip">{t("team.holds.leads", { n: h.leads })}</span>}
+            {h.tasks > 0 && <span className="chip">{t("team.holds.tasks", { n: h.tasks })}</span>}
+            {h.customers > 0 && <span className="chip">{t("team.holds.customers", { n: h.customers })}</span>}
+            {h.tickets > 0 && <span className="chip">{t("team.holds.tickets", { n: h.tickets })}</span>}
+          </div>
+          <Field label={t("team.reassignTo") + (must ? " *" : "")} full>
+            <select className="input" value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="">{must ? t("team.reassignPick") : t("team.reassignNobody")}</option>
+              {others.map((o) => <option key={o.id} value={o.id}>{o.full_name}</option>)}
+            </select>
+          </Field>
+        </div>
+      )}
+    </ConfirmDelete>
   );
 }

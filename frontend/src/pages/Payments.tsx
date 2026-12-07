@@ -249,6 +249,7 @@ export default function PaymentsPage() {
                                 <span>#{p.id}</span>
                                 {p.kind === "installation" && <span className="chip kind-inst">{t("pay.kind.installation")}</span>}
                                 {p.months ? <span className="chip">{plural(p.months, "months.n")}</span> : null}
+                                {(p.bonus_months ?? 0) > 0 ? <span className="chip bonus">+{p.bonus_months} {t("pay.bonus")}</span> : null}
                                 {p.note && <span className="note" title={p.note}>{p.note}</span>}
                               </div>
                             </div>

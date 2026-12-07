@@ -229,6 +229,8 @@ async def confirm_payment(session: AsyncSession, principal: Principal, payment: 
     customer = await session.get(Customer, payment.customer_id, with_for_update=True)
     tariff = await get_tariff(session, payment.tariff_id or customer.tariff_id)
     months = payment.months or (tariff.months if tariff and tariff.months else 1)
+    # The tariff's free months come with its full period only (not with a custom number of months).
+    bonus = tariff.bonus_months if tariff and not tariff.is_trial and months == tariff.months else 0
     now = utcnow()
     paid_at = payment.paid_at or now
 
@@ -236,11 +238,12 @@ async def confirm_payment(session: AsyncSession, principal: Principal, payment: 
     before_payment = snapshot(payment)
     # Paying early extends from the current due date; paying late starts from today.
     base = customer.next_payment_at if customer.next_payment_at and customer.next_payment_at > paid_at else paid_at
-    ends_at = add_months(base, months)
+    ends_at = add_months(base, months + bonus)
 
     payment.status = "confirmed"
     payment.paid_at = paid_at
     payment.months = months
+    payment.bonus_months = bonus
     payment.tariff_id = tariff.id if tariff else None
     payment.confirmed_by_id = principal.id
     payment.confirmed_at = now
@@ -252,6 +255,7 @@ async def confirm_payment(session: AsyncSession, principal: Principal, payment: 
         starts_at=base,
         ends_at=ends_at,
         months=months,
+        bonus_months=bonus,
         amount=payment.amount,
         currency=payment.currency,
         is_trial=False,

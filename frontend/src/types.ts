@@ -34,6 +34,7 @@ export type Tariff = {
   name: string;
   product: string | null;
   months: number;
+  bonus_months: number;
   price: string;
   currency: string;
   prices: Record<string, string>;
@@ -85,6 +86,7 @@ export type Subscription = {
   starts_at: string;
   ends_at: string;
   months: number;
+  bonus_months?: number;
   amount: string;
   currency: string;
   is_trial: boolean;
@@ -95,6 +97,7 @@ export type Payment = {
   customer_id: number;
   tariff_id: number | null;
   months: number | null;
+  bonus_months?: number;
   amount: string;
   currency: string;
   provider: "manual" | "bitopay" | "atmos";

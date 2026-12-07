@@ -20,6 +20,7 @@ class TariffIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     product: str | None = None
     months: int = Field(default=1, ge=0, le=60)
+    bonus_months: int = Field(default=0, ge=0, le=60)
     price: Decimal = Field(default=Decimal(0), ge=0)
     currency: Currency = "TJS"
     prices: Prices = {}
@@ -33,6 +34,7 @@ class TariffUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     product: str | None = None
     months: int | None = Field(default=None, ge=0, le=60)
+    bonus_months: int | None = Field(default=None, ge=0, le=60)
     price: Decimal | None = Field(default=None, ge=0)
     currency: Currency | None = None
     prices: Prices | None = None
@@ -47,6 +49,7 @@ class TariffOut(ORMModel):
     name: str
     product: str | None
     months: int
+    bonus_months: int = 0
     price: Decimal
     currency: str
     prices: dict = {}
@@ -162,6 +165,7 @@ class SubscriptionOut(ORMModel):
     starts_at: datetime
     ends_at: datetime
     months: int
+    bonus_months: int = 0
     amount: Decimal
     currency: str
     is_trial: bool
@@ -189,6 +193,7 @@ class PaymentOut(ORMModel):
     customer_id: int
     tariff_id: int | None
     months: int | None
+    bonus_months: int = 0
     amount: Decimal
     currency: str
     provider: str

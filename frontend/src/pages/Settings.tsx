@@ -14,7 +14,7 @@ function TariffsTab() {
   const currencies = settings?.currencies?.length ? settings.currencies : [...CURRENCIES];
   const tariffs = useApi<Tariff[]>("/tariffs", { include_inactive: true });
   const [rows, setRows] = useState<Tariff[]>([]);
-  const [newT, setNewT] = useState<{ name: string; months: string; prices: Record<string, string> }>({ name: "", months: "1", prices: {} });
+  const [newT, setNewT] = useState<{ name: string; months: string; bonus: string; prices: Record<string, string> }>({ name: "", months: "1", bonus: "0", prices: {} });
   const { busy, run } = useAction();
   const toast = useToast();
   const [del, setDel] = useState<Tariff | null>(null);
@@ -29,19 +29,19 @@ function TariffsTab() {
   const edit = (id: number, patch: Partial<Tariff>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const setPrice = (r: Tariff, cur: string, v: string) => edit(r.id, { prices: { ...r.prices, [cur]: v } });
 
-  const body = (name: string, months: number, prices: Record<string, string>) => {
+  const body = (name: string, months: number, prices: Record<string, string>, bonus_months = 0) => {
     const clean = Object.fromEntries(Object.entries(prices).filter(([, v]) => v !== "" && Number(v) > 0));
     const base = currencies.find((c) => clean[c]) ?? currencies[0];
-    return { name, months, prices: clean, price: clean[base] ?? "0", currency: base };
+    return { name, months, bonus_months: Math.max(0, bonus_months || 0), prices: clean, price: clean[base] ?? "0", currency: base };
   };
 
   const save = async (x: Tariff) => {
-    if (await run(() => api.patch(`/tariffs/${x.id}`, { ...body(x.name, x.months, x.prices), is_active: x.is_active }), t("common.saved"))) tariffs.reload();
+    if (await run(() => api.patch(`/tariffs/${x.id}`, { ...body(x.name, x.months, x.prices, x.bonus_months), is_active: x.is_active }), t("common.saved"))) tariffs.reload();
   };
   const add = async () => {
     const months = Number(newT.months);
-    const ok = await run(() => api.post("/tariffs", { ...body(newT.name || plural(months, "months.n"), months, newT.prices), position: rows.length }), t("common.added"));
-    if (ok) { setNewT({ name: "", months: "1", prices: {} }); tariffs.reload(); }
+    const ok = await run(() => api.post("/tariffs", { ...body(newT.name || plural(months, "months.n"), months, newT.prices, Number(newT.bonus)), position: rows.length }), t("common.added"));
+    if (ok) { setNewT({ name: "", months: "1", bonus: "0", prices: {} }); tariffs.reload(); }
   };
 
   if (!tariffs.data) return <Spinner />;
@@ -64,6 +64,7 @@ function TariffsTab() {
             <tr>
               <th>{t("common.name")}</th>
               <th style={{ width: 90 }}>{t("set.months")}</th>
+              <th style={{ width: 110 }} title={t("set.bonusHint")}>{t("set.bonus")}</th>
               {currencies.map((c) => <th key={c} style={{ width: 150 }}>{t("set.price")} · {c}</th>)}
               <th>{t("col.status")}</th>
               <th />
@@ -74,12 +75,16 @@ function TariffsTab() {
               <tr key={r.id}>
                 <td><input className="input" value={r.name} onChange={(e) => edit(r.id, { name: e.target.value })} /></td>
                 <td><input className="input" type="number" min={1} value={r.months} onChange={(e) => edit(r.id, { months: Number(e.target.value) })} /></td>
+                <td>
+                  <input className="input" type="number" min={0} max={60} value={r.bonus_months ?? 0} onChange={(e) => edit(r.id, { bonus_months: Number(e.target.value) })} />
+                  {(r.bonus_months ?? 0) > 0 && <div className="small bonus-note">{t("set.bonusTotal", { n: r.months + (r.bonus_months ?? 0) })}</div>}
+                </td>
                 {currencies.map((c) => (
                   <td key={c}>
                     <input className="input" type="number" min={0} step="any" placeholder="—" value={r.prices?.[c] ?? ""}
                       onChange={(e) => setPrice(r, c, e.target.value)} />
-                    {r.months > 1 && Number(r.prices?.[c]) > 0 && (
-                      <div className="small muted" style={{ marginTop: 4 }}>{fmtMoney(Number(r.prices[c]) / r.months, c)} / {t("common.monthsShort")}</div>
+                    {r.months + (r.bonus_months ?? 0) > 1 && Number(r.prices?.[c]) > 0 && (
+                      <div className="small muted" style={{ marginTop: 4 }}>{fmtMoney(Number(r.prices[c]) / (r.months + (r.bonus_months ?? 0)), c)} / {t("common.monthsShort")}</div>
                     )}
                   </td>
                 ))}
@@ -102,6 +107,7 @@ function TariffsTab() {
             <tr>
               <td><input className="input" placeholder={t("set.newTariff")} value={newT.name} onChange={(e) => setNewT({ ...newT, name: e.target.value })} /></td>
               <td><input className="input" type="number" min={1} value={newT.months} onChange={(e) => setNewT({ ...newT, months: e.target.value })} /></td>
+              <td><input className="input" type="number" min={0} max={60} value={newT.bonus} onChange={(e) => setNewT({ ...newT, bonus: e.target.value })} /></td>
               {currencies.map((c) => (
                 <td key={c}>
                   <input className="input" type="number" min={0} placeholder={c} value={newT.prices[c] ?? ""}

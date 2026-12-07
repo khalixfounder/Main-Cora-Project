@@ -128,8 +128,9 @@ export function Modal({ title, onClose, children, footer, wide }: {
 }
 
 /** "Delete this?" with what it is and what happens after; the red button runs `onConfirm` (toast on error). */
-export function ConfirmDelete({ title, name, text, onConfirm, onClose }: {
+export function ConfirmDelete({ title, name, text, onConfirm, onClose, children, disabled }: {
   title: string; name?: string; text?: string; onConfirm: () => Promise<unknown>; onClose: () => void;
+  children?: ReactNode; disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -148,13 +149,14 @@ export function ConfirmDelete({ title, name, text, onConfirm, onClose }: {
   return (
     <Modal title={title} onClose={onClose} footer={<>
       <button className="btn" onClick={onClose} disabled={busy}>{t("common.cancel")}</button>
-      <button className="btn danger" onClick={go} disabled={busy}><Icon name="trash" size={15} /> {t("common.delete")}</button>
+      <button className="btn danger" onClick={go} disabled={busy || disabled}><Icon name="trash" size={15} /> {t("common.delete")}</button>
     </>}>
       <div className="del-confirm">
         <span className="del-ico"><Icon name="trash" size={22} /></span>
         {name && <b>{name}</b>}
         {text && <p>{text}</p>}
       </div>
+      {children}
       <ErrorBox error={error} />
     </Modal>
   );

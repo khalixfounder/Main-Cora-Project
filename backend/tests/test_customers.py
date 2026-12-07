@@ -312,3 +312,57 @@ async def test_task_delete(client, admin, sales):
     assert (await client.delete(f"/tasks/{mine['id']}", headers=hs)).status_code == 204
     assert (await client.delete(f"/tasks/{other['id']}", headers=hs)).status_code == 404  # not even visible
     assert (await client.delete(f"/tasks/{other['id']}", headers=h)).status_code == 204
+
+
+async def test_tariff_bonus_months_extend_the_period(client, admin):
+    _, h = admin
+    r = await client.post("/tariffs", json={"name": "6+2", "months": 6, "bonus_months": 2, "price": "1000"}, headers=h)
+    assert r.status_code == 201, r.text
+    tariff = r.json()
+    assert tariff["bonus_months"] == 2
+    c = (await client.post("/customers", json={"business_name": "Bonus Market", "phone": "+992900000777",
+                                               "tariff_id": tariff["id"]}, headers=h)).json()
+    paid_at = "2026-01-10T09:00:00+00:00"
+    await client.patch(f"/customers/{c['id']}", json={"next_payment_at": paid_at}, headers=h)
+    p = (await client.post(f"/customers/{c['id']}/payments", json={
+        "amount": "1000", "tariff_id": tariff["id"], "paid_at": paid_at, "confirm": True}, headers=h)).json()
+    assert p["months"] == 6 and p["bonus_months"] == 2
+    sub = next(x for x in (await client.get(f"/customers/{c['id']}/subscriptions", headers=h)).json()
+               if not x["is_trial"])
+    assert sub["months"] == 6 and sub["bonus_months"] == 2
+    assert _dt(sub["ends_at"]).month == 9  # 6 paid + 2 free months from January 10
+    # a custom number of months gets no bonus
+    p2 = (await client.post(f"/customers/{c['id']}/payments", json={
+        "amount": "200", "tariff_id": tariff["id"], "months": 1, "confirm": True}, headers=h)).json()
+    assert p2["bonus_months"] == 0
+    report = (await client.get("/reports/subscriptions?month=2026-01", headers=h)).json()
+    assert report["bonus_months"] == 2 and report["bonus_payments"] == 1
+
+
+async def test_delete_employee_moves_their_work(client, admin, sales):
+    me, h = admin
+    seller, hs = sales
+    lead = (await client.post("/leads", json={"title": "Sotuvchiniki", "phone": "+992901119988"}, headers=hs)).json()
+    task = (await client.post("/tasks", json={"title": "Sotuvchi vazifasi"}, headers=hs)).json()
+    held = (await client.get(f"/users/{seller.id}/holdings", headers=h)).json()
+    assert held["leads"] == 1 and held["tasks"] >= 1
+    r = await client.delete(f"/users/{seller.id}", headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "reassign_required"
+    assert (await client.delete(f"/users/{me.id}", headers=h)).json()["error"]["code"] == "self_delete"
+    assert (await client.delete(f"/users/{seller.id}?reassign_to={seller.id}", headers=h)).status_code == 422
+    assert (await client.delete(f"/users/{seller.id}?reassign_to={me.id}", headers=h)).status_code == 204
+    assert (await client.get(f"/users/{seller.id}", headers=h)).status_code == 404
+    assert (await client.get(f"/leads/{lead['id']}", headers=h)).json()["responsible_id"] == me.id
+    async with SessionLocal() as db:
+        from app.modules.crm.models import Task
+        assert (await db.get(Task, task["id"])).responsible_id == me.id
+    assert (await client.get("/auth/me", headers=hs)).status_code == 401  # their sessions are gone
+    audit = (await client.get("/audit?action=user.delete", headers=h)).json()
+    assert audit["items"][0]["entity_id"] == str(seller.id) or audit["items"][0]["entity_id"] == seller.id
+
+
+async def test_last_superadmin_and_plain_admin_limits(client, admin, sales):
+    me, h = admin
+    _, hs = sales
+    r = await client.delete(f"/users/{me.id}", headers=hs)
+    assert r.status_code == 403

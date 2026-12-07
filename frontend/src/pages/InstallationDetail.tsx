@@ -123,7 +123,8 @@ export default function InstallationDetailPage() {
                     {subs.data.map((s) => (
                       <tr key={s.id}>
                         <td className="nowrap">{fmtDate(s.starts_at)} — {fmtDate(s.ends_at)}</td>
-                        <td>{s.is_trial ? <span className="badge info">{t("sub.trial")}</span> : <span className="badge success">{plural(s.months ?? 0, "months.n")}</span>}</td>
+                        <td>{s.is_trial ? <span className="badge info">{t("sub.trial")}</span> : <span className="badge success">{plural(s.months ?? 0, "months.n")}</span>}
+                          {!s.is_trial && (s.bonus_months ?? 0) > 0 && <span className="badge bonus">+{s.bonus_months} {t("pay.bonus")}</span>}</td>
                         <td>{s.is_trial ? "—" : tariffName(s.tariff_id)}</td>
                         <td className="right mono">{s.is_trial ? "—" : fmtMoney(s.amount, s.currency)}</td>
                       </tr>
@@ -146,7 +147,7 @@ export default function InstallationDetailPage() {
                         <tr key={p.id}>
                           <td className="nowrap">{fmtDate(p.paid_at ?? p.created_at)}</td>
                           <td className="mono nowrap"><b>{fmtMoney(p.amount, p.currency)}</b></td>
-                          <td>{p.kind === "installation" ? <span className="chip kind-inst">{t("pay.kind.installation")}</span> : p.months ? plural(p.months, "months.n") : "—"}</td>
+                          <td>{p.kind === "installation" ? <span className="chip kind-inst">{t("pay.kind.installation")}</span> : p.months ? <>{plural(p.months, "months.n")}{(p.bonus_months ?? 0) > 0 && <span className="badge bonus">+{p.bonus_months} {t("pay.bonus")}</span>}</> : "—"}</td>
                           <td>{t(`provider.${p.provider}`)}</td>
                           <td><PaymentBadge status={p.status} /></td>
                           <td>{p.confirmed_by_id ? userName(p.confirmed_by_id) : "—"}</td>

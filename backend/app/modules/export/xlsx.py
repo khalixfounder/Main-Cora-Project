@@ -88,6 +88,7 @@ L: dict[str, tuple[str, str, str, str]] = {
     "amount": ("Summa", "Маблағ", "Сумма", "Amount"),
     "provider": ("Usul", "Усул", "Способ", "Method"),
     "months": ("Oy", "Моҳ", "Мес.", "Months"),
+    "bonus": ("Bonus oy", "Моҳи бонус", "Бонус мес.", "Bonus months"),
     "paid_at": ("To'langan", "Пардохт шуд", "Оплачено", "Paid"),
     "confirmed_by": ("Tasdiqlagan", "Тасдиқкунанда", "Подтвердил", "Confirmed by"),
     "note": ("Izoh", "Шарҳ", "Комментарий", "Note"),
@@ -386,12 +387,12 @@ async def build(session: AsyncSession, principal: Principal, entities: list[str]
              .where(_scoped(principal, "payments.view", Customer.attached_user_id, Customer.region)).order_by(Payment.id))
         rows = (await session.scalars(q)).all()
         data = [[p.id, p.paid_at or p.created_at, customers_all.get(p.customer_id, ""), p.kind, p.amount, p.currency,
-                 p.status, p.provider, p.months, tariffs.get(p.tariff_id, ""), name(p.confirmed_by_id),
+                 p.status, p.provider, p.months, p.bonus_months or None, tariffs.get(p.tariff_id, ""), name(p.confirmed_by_id),
                  name(p.created_by_id), p.note] for p in rows]
         book.sheet("payments", [
             ("id", "int", 7), ("paid_at", "datetime", 16), ("installation", "text", 26), ("kind", "status", 13),
             ("amount", "money", 15), ("currency", "text", 9), ("status", "status", 14), ("provider", "status", 11),
-            ("months", "int", 8), ("tariff", "text", 16), ("confirmed_by", "text", 18), ("created", "text", 18),
+            ("months", "int", 8), ("bonus", "int", 9), ("tariff", "text", 16), ("confirmed_by", "text", 18), ("created", "text", 18),
             ("note", "text", 28)], data, money_totals=(5, 6))
         stats["payments"] = len(data)
         inst: dict[str, Decimal] = {}

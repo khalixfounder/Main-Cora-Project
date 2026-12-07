@@ -247,7 +247,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
     const paid = new Date(`${paidAt}T12:00:00+05:00`);
     const due = customer.next_payment_at ? new Date(customer.next_payment_at) : null;
     const base = due && due > paid ? due : paid;
-    return addMonths(base, plan.months).toISOString();
+    return addMonths(base, plan.months + (plan.bonus_months ?? 0)).toISOString();
   }, [plan, paidAt, customer.next_payment_at]);
 
   const submit = async (e: FormEvent) => {
@@ -292,6 +292,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
               <button type="button" key={tr.id} className={`plan${tr.id === tariffId ? " selected" : ""}`} onClick={() => pick(tr)}>
                 <div className="m">{tr.months}</div>
                 <div className="small muted">{t("common.monthsShort")}</div>
+                {(tr.bonus_months ?? 0) > 0 && <div className="plan-bonus">+{tr.bonus_months} {t("pay.bonus")}</div>}
                 <div className="p">{priceIn(tr, currency) !== null ? fmtMoney(priceIn(tr, currency), currency) : t("pay.noPrice")}</div>
               </button>
             ))}
@@ -325,6 +326,9 @@ export function PaymentModal({ customer, onClose, onSaved }: {
         {newDue && (
           <div className="card card-pad" style={{ background: "var(--accent-50)", borderColor: "transparent" }}>
             {t("pay.currentDue")}: <b>{fmtDate(customer.next_payment_at)}</b> → {t("pay.newDue")}: <b>{fmtDate(newDue)}</b>
+            {plan && (plan.bonus_months ?? 0) > 0 && (
+              <div className="small bonus-note">{t("pay.bonusNote", { paid: plan.months, bonus: plan.bonus_months, total: plan.months + plan.bonus_months })}</div>
+            )}
             {customer.next_payment_at && daysUntil(customer.next_payment_at)! > 0 && (
               <div className="small muted">{t("pay.keepDays")}</div>
             )}

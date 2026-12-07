@@ -36,10 +36,13 @@ def _fmt(totals: dict) -> dict[str, str]:
 
 
 async def _mrr(session: AsyncSession) -> dict[str, str]:
-    """Monthly value of each active customer's latest paid period, per currency (what they actually pay)."""
+    """Monthly value of each active customer's latest paid period, per currency (what they actually pay).
+
+    Bonus months spread the price: 1000 for 6 + 2 bonus months is 125 a month."""
     now = utcnow()
     latest = (
-        select(Subscription.customer_id, Subscription.amount, Subscription.months, Subscription.currency)
+        select(Subscription.customer_id, Subscription.amount, Subscription.months + Subscription.bonus_months,
+               Subscription.currency)
         .join(Customer, Customer.id == Subscription.customer_id)
         .where(
             Customer.archived_at.is_(None), Customer.subscription_status == "active",
@@ -89,6 +92,11 @@ async def subscriptions_report(
         select(func.count()).select_from(Payment)
         .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end)
     )
+    bonus = (await session.execute(
+        select(func.coalesce(func.sum(Payment.bonus_months), 0), func.count())
+        .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end,
+               Payment.bonus_months > 0)
+    )).one()
     mrr = await _mrr(session)
     expected = await _expected(
         session, live, Customer.subscription_status.in_(("trial", "active", "overdue")),
@@ -110,6 +118,8 @@ async def subscriptions_report(
         "month": f"{year:04d}-{mon:02d}",
         "revenue": _by_currency(revenue.all()),
         "payments_count": payments_count or 0,
+        "bonus_months": int(bonus[0]),
+        "bonus_payments": bonus[1],
         "mrr": mrr,
         "expected_payments": expected,
         "overdue_amount": overdue_amount,

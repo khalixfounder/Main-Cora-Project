@@ -10,6 +10,8 @@ type SubReport = {
   month: string;
   revenue: Record<string, string>;
   payments_count: number;
+  bonus_months?: number;
+  bonus_payments?: number;
   mrr: Record<string, string>;
   expected_payments: Record<string, string>;
   overdue_amount: Record<string, string>;
@@ -78,7 +80,7 @@ export default function ReportsPage() {
       {!subs.data ? <Spinner /> : (
         <>
           <div className="grid grid-4" style={{ marginBottom: 16 }}>
-            <div className="card stat"><div className="label">{t("rep.revenue")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.revenue)}</div><div className="hint">{t("rep.paymentsCount", { n: subs.data.payments_count })}</div></div>
+            <div className="card stat"><div className="label">{t("rep.revenue")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.revenue)}</div><div className="hint">{t("rep.paymentsCount", { n: subs.data.payments_count })}</div>{(subs.data.bonus_months ?? 0) > 0 && <div className="hint bonus-note">{t("rep.bonusGiven", { n: subs.data.bonus_months ?? 0, p: subs.data.bonus_payments ?? 0 })}</div>}</div>
             <div className="card stat"><div className="label">{t("rep.mrr")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.mrr)}</div></div>
             <div className="card stat"><div className="label">{t("rep.expected")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.expected_payments)}</div><div className="hint">{t("rep.expected.hint")}</div></div>
             <div className="card stat"><div className="label">{t("rep.debt")}</div><div className="value" style={{ fontSize: 20, color: "var(--danger)" }}>{fmtMoneyMap(subs.data.overdue_amount)}</div></div>

@@ -24,6 +24,8 @@ class Tariff(IdMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(120))
     product: Mapped[str | None] = mapped_column(String(32))
     months: Mapped[int] = mapped_column(Integer, default=1)
+    # Free months on top: pay `months`, use `months + bonus_months`.
+    bonus_months: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     currency: Mapped[str] = mapped_column(String(3), default="TJS")
     # Price per currency, e.g. {"TJS": "300", "UZS": "350000", "USD": "28"}; `price` is the fallback.
@@ -101,6 +103,7 @@ class Subscription(IdMixin, Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     months: Mapped[int] = mapped_column(Integer, default=0)
+    bonus_months: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     currency: Mapped[str] = mapped_column(String(3), default="TJS")
     is_trial: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -114,6 +117,7 @@ class Payment(IdMixin, TimestampMixin, Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
     tariff_id: Mapped[int | None] = mapped_column(ForeignKey("tariffs.id", ondelete="SET NULL"))
     months: Mapped[int | None] = mapped_column(Integer)
+    bonus_months: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(String(3), default="TJS")
     provider: Mapped[str] = mapped_column(String(16), default="manual")

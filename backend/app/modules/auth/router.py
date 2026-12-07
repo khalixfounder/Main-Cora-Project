@@ -521,6 +521,96 @@ async def update_user(
     return s.UserDetail(**s.UserOut.model_validate(user).model_dump(), role_ids=await _role_ids(session, user.id))
 
 
+async def _holdings(session: AsyncSession, user_id: int) -> dict[str, int]:
+    """What a person is responsible for: it has to go to someone before they are deleted."""
+    from app.modules.crm.models import Lead, Task
+    from app.modules.customers.models import Customer
+    from app.modules.support.models import SupportTicket
+
+    async def count(model, *where) -> int:
+        return await session.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+    return {
+        "leads": await count(Lead, Lead.responsible_id == user_id),
+        "tasks": await count(Task, Task.responsible_id == user_id),
+        "customers": await count(Customer, or_(Customer.attached_user_id == user_id,
+                                               Customer.installed_by_id == user_id)),
+        "tickets": await count(SupportTicket, SupportTicket.responsible_id == user_id),
+    }
+
+
+async def _check_deletable(session: AsyncSession, principal: Principal, user: User) -> None:
+    if user.id == principal.id:
+        raise BusinessRuleError("You cannot delete yourself", code="self_delete")
+    if user.is_superadmin:
+        if not principal.user.is_superadmin:
+            raise PermissionDenied("Only a superadmin can delete a superadmin")
+        others = await session.scalar(select(func.count()).select_from(User).where(
+            User.is_superadmin.is_(True), User.is_active.is_(True), User.id != user.id))
+        if not others:
+            raise BusinessRuleError("The last superadmin cannot be deleted", code="last_superadmin")
+
+
+@users_router.get("/{user_id}/holdings")
+async def user_holdings(
+    user_id: int,
+    principal: Principal = Depends(require("users.manage")),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, int]:
+    user = await _get_user(session, user_id)
+    return await _holdings(session, user.id)
+
+
+@users_router.delete("/{user_id}", status_code=204)
+async def delete_user(
+    user_id: int,
+    reassign_to: int | None = Query(None, description="Lidlar, vazifalar, mijozlar va murojaatlar shu xodimga o'tadi"),
+    principal: Principal = Depends(require("users.manage")),
+    session: AsyncSession = Depends(get_session),
+):
+    """Deletes the person for good. Their work goes to `reassign_to`; history keeps the records, without the name."""
+    from sqlalchemy import update
+
+    from app.modules.crm.models import Lead, Task
+    from app.modules.customers.models import Customer
+    from app.modules.support.models import SupportTicket
+
+    user = await _get_user(session, user_id)
+    await _check_deletable(session, principal, user)
+    held = await _holdings(session, user.id)
+    heir = None
+    if reassign_to is not None:
+        if reassign_to == user.id:
+            raise BusinessRuleError("Choose someone else", code="reassign_self")
+        heir = await session.get(User, reassign_to)
+        if heir is None or not heir.is_active:
+            raise BusinessRuleError("Choose an active employee", code="reassign_invalid")
+    elif held["leads"] or held["tasks"]:
+        raise BusinessRuleError("Leads and tasks need a new responsible", code="reassign_required", details=held)
+
+    to = heir.id if heir else None
+    if to is not None:
+        await session.execute(update(Lead).where(Lead.responsible_id == user.id).values(responsible_id=to))
+        await session.execute(update(Task).where(Task.responsible_id == user.id).values(responsible_id=to))
+    await session.execute(update(Customer).where(Customer.attached_user_id == user.id).values(attached_user_id=to))
+    await session.execute(update(Customer).where(Customer.installed_by_id == user.id).values(installed_by_id=to))
+    await session.execute(
+        update(SupportTicket).where(SupportTicket.responsible_id == user.id).values(responsible_id=to))
+
+    before = {**snapshot(user), "role_ids": await _role_ids(session, user.id)}
+    name = user.full_name
+    record(session, actor_id=principal.id, action="user.delete", entity=user, before=before,
+           meta={"reassign_to": to, "moved": held})
+    await sec.alert_superadmins(
+        session, type="security.user_deleted", exclude=principal.id, entity_id=None,
+        title="Сотрудник удалён", body=f"{principal.user.full_name} → {name}",
+        params={"actor": principal.user.full_name, "name": name})
+    await session.flush()
+    session.expunge(user)
+    await session.execute(delete(User).where(User.id == user_id))
+    await session.commit()
+
+
 async def _revoke_all(session: AsyncSession, user_id: int) -> None:
     tokens = await session.scalars(
         select(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
