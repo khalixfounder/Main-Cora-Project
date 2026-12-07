@@ -6,6 +6,7 @@ import { Badge, Empty, Field, Icon, Modal, Spinner, useAction } from "../compone
 import { fmtDateTime, roleName } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { Role, User } from "../types";
 import { PhoneActions, PhoneInput } from "../components/phone";
 
@@ -97,6 +98,7 @@ export default function TeamPage() {
     <>
       <div className="page-head">
         <div className="grow"><h1>{t("nav.team")}</h1></div>
+        <ExcelButton entity="team" />
         {can("users.manage") && <button className="btn primary" onClick={() => setEditing("new")}><Icon name="plus" size={16} /> {t("team.add")}</button>}
       </div>
       <div className="card">

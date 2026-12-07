@@ -8,6 +8,7 @@ import { ErrorBox, Icon, Pager, Spinner, useAction } from "../components/ui";
 import { fmtDateTime, sourceLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { Page, SupportTicket, TicketStatus } from "../types";
 import { PhoneActions, PhoneLine } from "../components/phone";
 
@@ -67,6 +68,7 @@ export default function SupportPage() {
         <div className="grow">
           <h1>{t("nav.support")} {counts.data && <span className="count-pill">{counts.data.active}</span>}</h1>
         </div>
+        <ExcelButton entity="support" />
       </div>
 
       <div className="status-tabs six">

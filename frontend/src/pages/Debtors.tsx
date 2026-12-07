@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api } from "../api";
 import { useAuth } from "../auth";
 import { Avatar, PaymentModal } from "../components/installations";
-import { ErrorBox, Icon, Spinner, useAction } from "../components/ui";
+import { ErrorBox, Icon, Spinner } from "../components/ui";
 import { fmtDate, fmtMoney, plural } from "../format";
 import { useApi, useDebounced } from "../hooks";
-import { currentLang, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { Debtor } from "../types";
 import { PhoneActions } from "../components/phone";
 
@@ -48,7 +48,6 @@ export default function DebtorsPage() {
   const { can, settings, users, userName } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { run } = useAction();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const dq = useDebounced(q);
@@ -84,9 +83,6 @@ export default function DebtorsPage() {
   };
   const filtered = Boolean(q || region || user);
   const clear = () => { setQ(""); setParams(new URLSearchParams(tab ? { tab } : {}), { replace: true }); };
-  const exportCsv = () => run(() => api.download("/customers/debtors/export.csv", "debtors.csv", {
-    ...filters, bucket: !soonView && tab ? tab : undefined, lang: currentLang(),
-  }));
   const items = list.data ?? [];
   const maxOwner = Math.max(1, ...(s?.owners ?? []).map((o) => o.count));
 
@@ -96,9 +92,7 @@ export default function DebtorsPage() {
         <div className="grow">
           <h1>{t("nav.debtors")} {s && <span className="count-pill danger">{s.count}</span>}</h1>
         </div>
-        {can("export.data") && !soonView && (
-          <button className="btn" onClick={exportCsv}><Icon name="download" size={16} /> {t("common.export")}</button>
-        )}
+        <ExcelButton entity="debtors" />
       </div>
 
       <div className="pay-kpis">

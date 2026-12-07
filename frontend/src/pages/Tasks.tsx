@@ -7,6 +7,7 @@ import { ErrorBox, Icon, Spinner } from "../components/ui";
 import { TZ } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { Page, Task } from "../types";
 
 type Person = { user_id: number; open: number; overdue: number; today: number; done: number; done_week: number; on_time: number; done_due: number };
@@ -87,6 +88,7 @@ export default function TasksPage() {
         <div className="grow">
           <h1>{t("nav.tasks")} {s && <span className="count-pill">{s.open}</span>}</h1>
         </div>
+        <ExcelButton entity="tasks" />
         {can("tasks.manage") && (
           <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> {t("task.new")}</button>
         )}

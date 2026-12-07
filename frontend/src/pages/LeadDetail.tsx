@@ -4,7 +4,8 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { ChatCard } from "../components/chat";
 import { TaskList } from "../components/tasks";
-import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
+import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
+import { checkDeal, ContractFields, emptyContract, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "../components/contract";
 import { fmtDateTime, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
@@ -76,7 +77,7 @@ function BotCard({ bot }: { bot: BotInfo }) {
 export default function LeadDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { can, userName } = useAuth();
+  const { can, userName, settings } = useAuth();
   const { t } = useI18n();
   const lead = useApi<Lead>(`/leads/${id}`);
   const events = useApi<LeadEvent[]>(`/leads/${id}/events`);
@@ -88,6 +89,10 @@ export default function LeadDetailPage() {
   const [converting, setConverting] = useState(false);
   const [bizName, setBizName] = useState("");
   const { busy, run } = useAction();
+  const toast = useToast();
+  const cur0 = settings?.default_currency ?? "TJS";
+  const [fee, setFee] = useState<FeeDraft>({ amount: "", currency: cur0 });
+  const [deal, setDeal] = useState<ContractDraft>(() => emptyContract(cur0));
 
   if (lead.loading && !lead.data) return <Spinner />;
   if (lead.error) return <ErrorBox error={lead.error} />;
@@ -208,14 +213,21 @@ export default function LeadDetailPage() {
       {removing && <LeadDeleteModal lead={l} onClose={() => setRemoving(false)} onDone={(gone) => { setRemoving(false); if (gone) navigate("/leads"); else reload(); }} />}
       {editing && <LeadForm lead={l} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {converting && (
-        <Modal title={t("lead.convert")} onClose={() => setConverting(false)}
+        <Modal wide title={t("lead.convert")} onClose={() => setConverting(false)}
           footer={
             <>
               <button className="btn" onClick={() => setConverting(false)}>{t("common.cancel")}</button>
               <button className="btn primary" disabled={busy}
                 onClick={async () => {
-                  const r = await run(() => api.post<{ customer_id: number }>(`/leads/${l.id}/convert`, { business_name: bizName }), t("lead.converted"));
-                  if (r) navigate(`/installations/${r.customer_id}`);
+                  const problem = checkDeal(fee, deal, t);
+                  if (problem) return toast(problem, true);
+                  const r = await run(() => api.post<{ customer_id: number }>(`/leads/${l.id}/convert`, {
+                    business_name: bizName, install_fee: parseAmount(fee.amount), install_fee_currency: fee.currency,
+                  }), t("lead.converted"));
+                  if (r) {
+                    if (deal.has === "yes") await run(() => saveContract(r.customer_id, deal));
+                    navigate(`/installations/${r.customer_id}`);
+                  }
                 }}>
                 {t("common.create")}
               </button>
@@ -226,6 +238,8 @@ export default function LeadDetailPage() {
               <input className="input" value={bizName} onChange={(e) => setBizName(e.target.value)} />
             </Field>
             <div className="muted small">{t("lead.convert.hint")}</div>
+            <InstallFeeField value={fee} onChange={setFee} />
+            <ContractFields value={deal} onChange={setDeal} />
           </div>
         </Modal>
       )}

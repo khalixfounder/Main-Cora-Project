@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { fmtDate, fmtDateTime } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { LangSelect, LangSwitch, useI18n } from "../i18n";
+import { ExcelButton } from "./excel";
 import type { Notification, Page } from "../types";
 import { PhoneActions } from "./phone";
 import { Icon } from "./ui";
@@ -126,6 +127,7 @@ export function Layout() {
           </button>
           <LangSwitch />
           <LangSelect />
+          <ExcelButton entity="all" compact />
           <NotificationsBell />
         </header>
         <main className="content">

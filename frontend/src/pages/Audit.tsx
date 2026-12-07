@@ -7,6 +7,7 @@ import { Icon, Spinner } from "../components/ui";
 import { auditLabel, fmtDateTime } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { AuditRow, Page } from "../types";
 
 const LIMIT = 40;
@@ -88,29 +89,14 @@ export default function AuditPage() {
     return g;
   }, [rows]);
 
-  const exportCsv = async () => {
-    const page = await api.get<Page<Row>>("/audit", { ...params, limit: 1000, offset: 0 });
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = [[t("audit.time"), t("audit.actor"), t("audit.action"), "code", t("audit.object"), t("audit.change")].map(esc).join(",")];
-    for (const r of page.items) {
-      lines.push([fmtDateTime(r.created_at), r.actor_id ? userName(r.actor_id) : t("common.system"), auditLabel(r.action), r.action,
-        r.entity_type ? `${t(`entity.${r.entity_type}`)} ${r.entity_name ?? "#" + r.entity_id}` : "",
-        JSON.stringify({ before: r.before, after: r.after, meta: r.meta })].map(esc).join(","));
-    }
-    const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `cora-audit-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+
 
   const s = summary.data;
   return (
     <>
       <div className="page-head">
         <div className="grow"><h1>{t("nav.audit")}</h1></div>
-        <button className="btn" onClick={exportCsv}><Icon name="download" size={15} /> CSV</button>
+        <ExcelButton entity="audit" />
       </div>
 
       <div className="au-bar">

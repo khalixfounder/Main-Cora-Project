@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api } from "../api";
 import { useAuth } from "../auth";
 import { CustomerTable, InstallationForm } from "../components/installations";
-import { ErrorBox, Icon, Pager, Spinner, useAction } from "../components/ui";
+import { ErrorBox, Icon, Pager, Spinner } from "../components/ui";
 import { SUB_STATUSES } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { Customer, Page } from "../types";
 
 const LIMIT = 50;
@@ -19,7 +19,6 @@ export default function InstallationsPage() {
   const dq = useDebounced(q);
   const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
-  const { run } = useAction();
 
   const status = params.get("status") ?? "";
   const region = params.get("region") ?? "";
@@ -57,11 +56,7 @@ export default function InstallationsPage() {
         <div className="grow">
           <h1>{t("nav.installations")} {counts[""] !== undefined && <span className="count-pill">{counts[""]}</span>}</h1>
         </div>
-        {can("export.data") && (
-          <button className="btn" onClick={() => run(() => api.download("/export/customers.csv", "installations.csv"))}>
-            <Icon name="download" size={16} /> {t("common.export")}
-          </button>
-        )}
+        <ExcelButton entity="customers" />
         {can("customers.create") && (
           <button className="btn primary" onClick={() => setAdding(true)}>
             <Icon name="plus" size={16} /> {t("inst.new")}

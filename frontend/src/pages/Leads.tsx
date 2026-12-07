@@ -6,6 +6,7 @@ import { Empty, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../comp
 import { daysLabel, pipelineLabel, sourceLabel, stageLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { Board, Lead, Pipeline } from "../types";
 import { PhoneActions, PhoneInput } from "../components/phone";
 
@@ -193,6 +194,7 @@ export default function LeadsPage() {
         <div className="grow">
           <h1>{t("nav.leads")}</h1>
         </div>
+        <ExcelButton entity="leads" />
         {pipelines.data && pipelines.data.length > 1 && (
           <select className="input" style={{ width: "auto" }} value={pipelineId ?? ""} onChange={(e) => setPipelineId(Number(e.target.value))}>
             {pipelines.data.map((p) => <option key={p.id} value={p.id}>{pipelineLabel(p.name)}</option>)}

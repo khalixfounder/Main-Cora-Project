@@ -7,6 +7,7 @@ import { ErrorBox, Icon, Pager, PaymentBadge, Spinner, useAction } from "../comp
 import { fmtMoney, plural, PROVIDER_KEYS, TZ } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
+import { ExcelButton } from "../components/excel";
 import type { Page, Payment } from "../types";
 
 const LIMIT = 50;
@@ -83,6 +84,7 @@ export default function PaymentsPage() {
   const dq = useDebounced(q);
   const status = params.get("status") ?? "";
   const provider = params.get("provider") ?? "";
+  const kind = params.get("kind") ?? "";
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
   const offset = Number(params.get("offset") ?? 0);
@@ -104,7 +106,7 @@ export default function PaymentsPage() {
   }, [dq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filters = {
-    provider, q: dq,
+    provider, q: dq, kind,
     paid_from: from ? `${from}T00:00:00+05:00` : undefined,
     paid_to: to ? `${to}T23:59:59+05:00` : undefined,
   };
@@ -116,7 +118,7 @@ export default function PaymentsPage() {
   const all = s ? Object.values(s.counts).reduce((a, n) => a + n, 0) : undefined;
   const change = s ? trend(s.month.sums, s.prev_month.sums) : null;
   const period = periodOf(from, to);
-  const filtered = Boolean(q || provider || from || to);
+  const filtered = Boolean(q || provider || from || to || kind);
   const clear = () => { setQ(""); setParams(new URLSearchParams(), { replace: true }); };
 
   const confirm = async (p: Payment) => {
@@ -134,11 +136,7 @@ export default function PaymentsPage() {
         <div className="grow">
           <h1>{t("nav.payments")} {all !== undefined && <span className="count-pill">{all}</span>}</h1>
         </div>
-        {can("export.data") && (
-          <button className="btn" onClick={() => run(() => api.download("/export/payments.csv", "payments.csv"))}>
-            <Icon name="download" size={16} /> {t("common.export")}
-          </button>
-        )}
+        <ExcelButton entity="payments" />
       </div>
 
       <div className="pay-kpis">
@@ -212,6 +210,11 @@ export default function PaymentsPage() {
             <option value="">{t("filter.allMethods")}</option>
             {PROVIDER_KEYS.map((k) => <option key={k} value={k}>{t(`provider.${k}`)}</option>)}
           </select>
+          <select className="input" value={kind} onChange={(e) => setParam("kind", e.target.value)}>
+            <option value="">{t("pay.kind.all")}</option>
+            <option value="subscription">{t("pay.kind.subscription")}</option>
+            <option value="installation">{t("pay.kind.installation")}</option>
+          </select>
           {filtered && <button className="btn ghost sm" onClick={clear}><Icon name="x" size={14} /> {t("filter.reset")}</button>}
         </div>
         {list.error && <div className="card-pad"><ErrorBox error={list.error} /></div>}
@@ -244,6 +247,7 @@ export default function PaymentsPage() {
                               <div className="title">{name}</div>
                               <div className="biz-meta">
                                 <span>#{p.id}</span>
+                                {p.kind === "installation" && <span className="chip kind-inst">{t("pay.kind.installation")}</span>}
                                 {p.months ? <span className="chip">{plural(p.months, "months.n")}</span> : null}
                                 {p.note && <span className="note" title={p.note}>{p.note}</span>}
                               </div>

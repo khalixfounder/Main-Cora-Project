@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { InstallationForm, PaymentModal } from "../components/installations";
+import { DealCard } from "../components/contract";
 import { TaskList } from "../components/tasks";
 import { Empty, ErrorBox, Modal, PaymentBadge, Spinner, SubBadge, useAction } from "../components/ui";
 import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, tariffLabel } from "../format";
@@ -145,7 +146,7 @@ export default function InstallationDetailPage() {
                         <tr key={p.id}>
                           <td className="nowrap">{fmtDate(p.paid_at ?? p.created_at)}</td>
                           <td className="mono nowrap"><b>{fmtMoney(p.amount, p.currency)}</b></td>
-                          <td>{p.months ? plural(p.months, "months.n") : "—"}</td>
+                          <td>{p.kind === "installation" ? <span className="chip kind-inst">{t("pay.kind.installation")}</span> : p.months ? plural(p.months, "months.n") : "—"}</td>
                           <td>{t(`provider.${p.provider}`)}</td>
                           <td><PaymentBadge status={p.status} /></td>
                           <td>{p.confirmed_by_id ? userName(p.confirmed_by_id) : "—"}</td>
@@ -180,6 +181,7 @@ export default function InstallationDetailPage() {
         </div>
 
         <div className="stack">
+          <DealCard customer={c} onChanged={reloadAll} />
           <div className="card card-pad">
             <h2 style={{ marginBottom: 14 }}>{t("inst.info")}</h2>
             <dl className="kv">

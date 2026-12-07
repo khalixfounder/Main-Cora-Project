@@ -6,7 +6,8 @@ import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, pri
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
-import { Field, Icon, Modal, SubBadge, useAction } from "./ui";
+import { Field, Icon, Modal, SubBadge, useAction, useToast } from "./ui";
+import { checkDeal, ContractFields, emptyContract, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "./contract";
 import { PhoneActions, PhoneInput } from "./phone";
 
 /* ---------------------------------------------------------- currency pick */
@@ -68,8 +69,11 @@ export function InstallationForm({ customer, onClose, onSaved }: {
     return init;
   });
   const { busy, run } = useAction();
+  const toast = useToast();
   const set = (k: string) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
   const trialDays = settings?.trial_days ?? 14;
+  const [fee, setFee] = useState<FeeDraft>({ amount: "", currency: f.currency || "TJS" });
+  const [deal, setDeal] = useState<ContractDraft>(() => emptyContract(f.currency || "TJS"));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -83,8 +87,15 @@ export function InstallationForm({ customer, onClose, onSaved }: {
       const saved = await run(() => api.patch<Customer>(`/customers/${customer.id}`, payload), t("common.saved"));
       if (saved) onSaved(saved);
     } else {
+      const problem = checkDeal(fee, deal, t);
+      if (problem) return toast(problem, true);
+      payload.install_fee = parseAmount(fee.amount);
+      payload.install_fee_currency = fee.currency;
       const saved = await run(() => api.post<Customer>("/customers", payload), t("inst.added"));
-      if (saved) onSaved(saved);
+      if (saved) {
+        if (deal.has === "yes") await run(() => saveContract(saved.id, deal));
+        onSaved(saved);
+      }
     }
   };
 
@@ -175,6 +186,12 @@ export function InstallationForm({ customer, onClose, onSaved }: {
         <Field label={t("f.notes")} full>
           <textarea className="input" value={f.notes} onChange={set("notes")} />
         </Field>
+        {!customer && (
+          <div className="deal-stack">
+            <InstallFeeField value={fee} onChange={setFee} />
+            <ContractFields value={deal} onChange={setDeal} />
+          </div>
+        )}
       </form>
     </Modal>
   );

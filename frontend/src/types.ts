@@ -73,6 +73,8 @@ export type Customer = {
   archived_at: string | null;
   created_at: string;
   updated_at: string;
+  install_fee: string | null;
+  install_fee_currency: string | null;
 };
 
 export type Subscription = {
@@ -105,6 +107,7 @@ export type Payment = {
   created_by_id: number | null;
   created_at: string;
   customer_name?: string | null;
+  kind?: "subscription" | "installation";
 };
 
 export type Debtor = {
