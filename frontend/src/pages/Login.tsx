@@ -85,9 +85,9 @@ export default function LoginPage() {
 }
 
 /** Six boxes for the code the Cora bot sent to the user's Telegram (sign-in or password reset). */
-function CodeStep({ title, text, onSubmit, onResend, onBack }: {
+function CodeStep({ title, text, onSubmit, onResend, onBack, note }: {
   title: string; text: string; onSubmit: (code: string) => Promise<unknown>;
-  onResend: () => Promise<string>; onBack: () => void;
+  onResend: () => Promise<string>; onBack: () => void; note?: string;
 }) {
   const { t } = useI18n();
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
@@ -163,6 +163,7 @@ function CodeStep({ title, text, onSubmit, onResend, onBack }: {
           {wait > 0 ? t("2fa.resendIn", { n: wait }) : t("2fa.resend")}
         </button>
       </div>
+      {note && wait <= 0 && <div className="sec-note code-note"><Icon name="alert" size={13} /> {note}</div>}
     </form>
   );
 }
@@ -197,7 +198,7 @@ function ForgotFlow({ initial, country: c0, onBack, onDone }: {
 
   if (step === "code") {
     return (
-      <CodeStep title={t("reset.codeTitle")} text={t("reset.codeText")} onBack={() => setStep("login")}
+      <CodeStep title={t("reset.codeTitle")} text={t("reset.codeText")} note={t("reset.noCode")} onBack={() => setStep("login")}
         onSubmit={async (code) => {
           const r = await api.post<{ reset_token: string; password_min_length: number; name: string }>(
             "/auth/password/forgot/verify", { challenge, code });

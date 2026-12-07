@@ -1484,3 +1484,4 @@ a.au-obj { color: #1d6fd1; background: #eef5ff; } a.au-obj:hover { text-decorati
 .tg-steps { text-align: left; margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; color: var(--muted, #5b6b8c); align-self: stretch; }
 .tg-gate .link-btn { justify-self: center; }
 .sec-card .tg-link { margin-top: 6px; max-width: 360px; }
+.code-step .code-note { font-size: 12.5px; line-height: 1.45; }
