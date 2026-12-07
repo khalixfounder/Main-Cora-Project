@@ -8,6 +8,7 @@ os.environ["DB_POOL"] = "null"
 os.environ["SCHEDULER_ENABLED"] = "false"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["BOT_WEBHOOK_SECRET"] = "bot-test-secret"
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"
 for key in ("SUPERADMIN_EMAIL", "SUPERADMIN_PHONE", "SUPERADMIN_PASSWORD"):
     os.environ.pop(key, None)
 

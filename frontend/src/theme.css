@@ -1472,3 +1472,15 @@ a.au-obj { color: #1d6fd1; background: #eef5ff; } a.au-obj:hover { text-decorati
 .excel-btn:hover { border-color: #1d7044; color: #1d7044; }
 .excel-btn.compact { padding: 0; width: 36px; height: 36px; justify-content: center; border-radius: 10px; }
 @media (max-width: 640px) { .deal-head { flex-wrap: wrap; } .deal-yesno { width: 100%; } .deal-yesno button { flex: 1; } .money-input { min-width: 100%; } }
+
+/* ---------- Telegram link (login code via the Cora bot) ---------- */
+.tg-link { display: grid; gap: 10px; width: 100%; }
+.tg-btn { width: 100%; justify-content: center; padding: 11px 14px; background: #229ed9; border-color: #229ed9; text-decoration: none; }
+.tg-btn:hover { background: #1b8cc2; border-color: #1b8cc2; }
+.tg-wait { display: grid; gap: 8px; justify-items: center; text-align: center; }
+.tg-status { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.tg-dot { width: 9px; height: 9px; border-radius: 50%; background: #229ed9; animation: tg-pulse 1.2s ease-in-out infinite; }
+@keyframes tg-pulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+.tg-steps { text-align: left; margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; color: var(--muted, #5b6b8c); align-self: stretch; }
+.tg-gate .link-btn { justify-self: center; }
+.sec-card .tg-link { margin-top: 6px; max-width: 360px; }

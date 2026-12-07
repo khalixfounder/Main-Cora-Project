@@ -187,6 +187,46 @@ async def command_status(
     return {"items": [{"id": c.id, "status": c.status, "error": c.error} for c in rows]}
 
 
+@router.post("/bot/staff-link")
+async def staff_link(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    """A staff member opened t.me/<bot>?start=link_<token> and pressed Start: tie that Telegram to their account.
+    Signed by the bot; the token is one-time, short-lived and stored only as a hash."""
+    from app.modules.auth import security as sec
+    from app.modules.auth.models import LoginChallenge
+
+    data = await _signed(request)
+    token, tg_id = str(data.get("token") or "")[:80], data.get("tg_id")
+    try:
+        tg_id = int(tg_id)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "bad_request"}
+    ch = await session.get(LoginChallenge, sec.link_key(token), with_for_update=True) if token else None
+    if ch is None or ch.purpose != "tglink" or ch.used_at is not None or ch.expires_at < utcnow():
+        return {"ok": False, "error": "expired"}
+    user = await session.get(User, ch.user_id, with_for_update=True)
+    if user is None or not user.is_active:
+        return {"ok": False, "error": "expired"}
+    lang = user.language
+    if user.tg_id:
+        ch.used_at = utcnow()
+        await session.commit()
+        return {"ok": user.tg_id == tg_id, "error": None if user.tg_id == tg_id else "already", "lang": lang}
+    if await session.scalar(select(User.id).where(User.tg_id == tg_id, User.id != user.id)):
+        return {"ok": False, "error": "taken", "lang": lang}
+    ch.used_at = utcnow()
+    user.tg_id = tg_id
+    uname = str(data.get("username") or "")[:64]
+    record(session, actor_id=user.id, action="auth.telegram_linked", entity=user,
+           meta={"username": uname or None, "via": "bot"})
+    await sec.alert_superadmins(
+        session, type="security.telegram_linked", exclude=user.id, entity_id=user.id,
+        title="Сотрудник привязал Telegram", body=f"{user.full_name} → Telegram{' @' + uname if uname else ''}",
+        params={"name": user.full_name, "username": uname})
+    await session.commit()
+    return {"ok": True, "name": user.full_name, "lang": lang,
+            "text": sec.LINKED_TEXTS.get(lang, sec.LINKED_TEXTS["ru"]).format(name=user.full_name)}
+
+
 @router.post("/bot/commands/pull")
 async def pull_commands(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
     await _signed(request)

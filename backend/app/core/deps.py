@@ -53,7 +53,13 @@ async def load_grants(session: AsyncSession, user_id: int) -> dict[str, set[str]
     return grants
 
 
+# While the 2FA policy wants a Telegram code and the user has no Telegram linked, only these work:
+# enough to see who they are, change their language and link Telegram — nothing with company data.
+LINK_ONLY = ("/auth/me", "/auth/telegram/link", "/auth/telegram/link/status", "/auth/security")
+
+
 async def get_principal(
+    request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: AsyncSession = Depends(get_session),
 ) -> Principal:
@@ -70,6 +76,11 @@ async def get_principal(
     user = await session.get(User, int(payload["sub"]))
     if user is None or not user.is_active:
         raise AuthError("User inactive", code="user_inactive")
+    if not user.tg_id and not request.url.path.endswith(LINK_ONLY):
+        from app.modules.auth.security import policy_blocked
+
+        if await policy_blocked(session, user):
+            raise PermissionDenied("Link your Telegram to the Cora bot first", code="telegram_required")
     return Principal(user=user, grants=await load_grants(session, user.id), sid=sid)
 
 

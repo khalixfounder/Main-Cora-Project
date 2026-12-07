@@ -32,6 +32,9 @@ async def settings_schema(_: Principal = Depends(get_principal)) -> list[dict]:
     ]
 
 
+SECURITY_KEYS = {"twofa_mode", "lockout_attempts", "lockout_minutes", "password_min_length", "session_idle_days"}
+
+
 @router.put("/{key}")
 async def write_setting(
     key: str,
@@ -45,6 +48,9 @@ async def write_setting(
         value = service.coerce(key, data.value)
     except ValueError as exc:
         raise BusinessRuleError(str(exc), code="invalid_setting") from exc
+    if key == "twofa_mode" and value != "off" and not principal.user.tg_id:
+        # turning the code on without a Telegram of one's own would lock the admin out of their own settings
+        raise BusinessRuleError("Link your own Telegram first", code="telegram_required")
     old = await service.get_value(session, key)
     row = await session.get(SystemSetting, key)
     if row is None:
@@ -62,5 +68,12 @@ async def write_setting(
         before={"value": old},
         after={"value": value},
     )
+    if key in SECURITY_KEYS and old != value:
+        from app.modules.auth import security as sec
+
+        await sec.alert_superadmins(
+            session, type="security.setting", exclude=principal.id, entity_type=None,
+            title="Изменена настройка безопасности", body=f"{principal.user.full_name}: {key} {old} → {value}",
+            params={"actor": principal.user.full_name, "key": key, "old": str(old), "new": str(value)})
     await session.commit()
     return {"key": key, "value": value}

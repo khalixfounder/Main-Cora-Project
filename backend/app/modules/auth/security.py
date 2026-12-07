@@ -5,7 +5,7 @@ import hmac
 import re
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import Request
 from sqlalchemy import func, select, update
@@ -34,9 +34,10 @@ class TooManyAttempts(AppError):
 
 
 def client_info(request: Request) -> tuple[str | None, str | None]:
-    """The caller's address (first X-Forwarded-For hop behind the proxy) and browser."""
-    fwd = request.headers.get("x-forwarded-for")
-    ip = (fwd.split(",")[0].strip() if fwd else None) or (request.client.host if request.client else None)
+    """The caller's address (as our own proxy saw it; a forged X-Forwarded-For is ignored) and browser."""
+    from app.core.middleware import client_ip
+
+    ip = client_ip(request.headers.get("x-forwarded-for"), request.client.host if request.client else None)
     return (ip[:64] if ip else None), (request.headers.get("user-agent") or "")[:300] or None
 
 
@@ -286,3 +287,55 @@ def device_name(ua: str | None) -> str:
     osn = next((o for k, o in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
                                ("Mac OS X", "macOS"), ("Linux", "Linux")) if k in ua), "")
     return f"{browser} · {osn}" if osn else browser
+
+
+# ------------------------------------------------------------------ linking a staff member's Telegram
+LINK_TTL = timedelta(minutes=15)
+
+LINKED_TEXTS = {
+    "uz": "✅ Telegram Cora hisobingizga ulandi ({name}). Endi kirishda bir martalik kod shu yerga keladi.",
+    "tg": "✅ Telegram ба ҳисоби Cora пайваст шуд ({name}). Акнун рамзи яккаратаи воридшавӣ ба ин ҷо меояд.",
+    "ru": "✅ Telegram привязан к вашему аккаунту Cora ({name}). Теперь одноразовый код для входа будет приходить сюда.",
+    "en": "✅ Telegram is now linked to your Cora account ({name}). Your one-time sign-in codes will arrive here.",
+}
+
+
+def link_key(token: str) -> str:
+    """Only a hash of the link token is stored: a leaked table row can't be used to link someone else's Telegram."""
+    return hashlib.sha256(("cora-tglink|" + token).encode()).hexdigest()
+
+
+async def start_link(session: AsyncSession, user: User, ip: str | None, ua: str | None) -> tuple[str, datetime]:
+    """A fresh one-time token for t.me/<bot>?start=link_<token>; earlier unused ones stop working."""
+    now = utcnow()
+    await session.execute(LoginChallenge.__table__.update().where(
+        LoginChallenge.user_id == user.id, LoginChallenge.purpose == "tglink",
+        LoginChallenge.used_at.is_(None)).values(used_at=now))
+    token = secrets.token_urlsafe(24)
+    ch = LoginChallenge(id=link_key(token), user_id=user.id, code_hash="-", expires_at=now + LINK_TTL,
+                        ip=ip, user_agent=ua, purpose="tglink")
+    session.add(ch)
+    return token, ch.expires_at
+
+
+async def alert_superadmins(session: AsyncSession, *, type: str, title: str, body: str, params: dict | None = None,
+                            exclude: int | None = None, entity_type: str | None = "user",
+                            entity_id: int | None = None) -> None:
+    """A security event every superadmin must see: in Cora and, when linked, in their Telegram."""
+    from app.modules.notifications.service import notify
+
+    admins = (await session.scalars(select(User).where(User.is_superadmin.is_(True), User.is_active.is_(True)))).all()
+    for a in admins:
+        if a.id == exclude:
+            continue
+        await notify(session, user_id=a.id, type=type, title=title, body=body, params=params or {},
+                     entity_type=entity_type, entity_id=entity_id)
+        tg_message(session, a, ALERT_TEXTS, text=body)
+
+
+ALERT_TEXTS = {
+    "uz": "🛡 Cora xavfsizlik: {text}",
+    "tg": "🛡 Амнияти Cora: {text}",
+    "ru": "🛡 Безопасность Cora: {text}",
+    "en": "🛡 Cora security: {text}",
+}

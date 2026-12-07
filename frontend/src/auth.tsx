@@ -17,6 +17,7 @@ type AuthState = {
   userName: (id: number | null | undefined) => string;
   reloadSettings: () => Promise<void>;
   reloadUsers: () => Promise<void>;
+  reloadMe: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const saved = data.user.language as Lang;
       if (!fromLogin && LANGS.some((l) => l.code === saved)) setLang(saved);
       setMe(data);
+      if (data.security_warning === "link_telegram") return; // nothing else opens until Telegram is linked
       await Promise.all([reloadSettings(), data.permissions["users.view"] ? reloadUsers() : Promise.resolve()]);
     } catch {
       setMe(null);
@@ -71,8 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     loadMe();
     const onLogout = () => setMe(null);
+    const onRelink = () => { loadMe(true); };
     window.addEventListener("cora:logout", onLogout);
-    return () => window.removeEventListener("cora:logout", onLogout);
+    window.addEventListener("cora:telegram-required", onRelink);
+    return () => {
+      window.removeEventListener("cora:logout", onLogout);
+      window.removeEventListener("cora:telegram-required", onRelink);
+    };
   }, [loadMe]);
 
   type LoginOut = { access_token: string | null; refresh_token: string | null; twofa: TwoFA | null };
@@ -119,8 +126,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       reloadSettings,
       reloadUsers,
+      reloadMe: () => loadMe(true),
     }),
-    [me, ready, settings, users, login, verifyCode, logout, reloadSettings, reloadUsers],
+    [me, ready, settings, users, login, verifyCode, logout, reloadSettings, reloadUsers, loadMe],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

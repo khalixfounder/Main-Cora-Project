@@ -112,6 +112,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   const res = await raw(method, path, body);
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
+  if (res.status === 403 && data?.error?.code === "telegram_required") window.dispatchEvent(new Event("cora:telegram-required"));
   if (!res.ok) throw toError(res.status, data);
   return data as T;
 }

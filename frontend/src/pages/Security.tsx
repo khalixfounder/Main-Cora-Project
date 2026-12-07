@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { TelegramLinkCard } from "../components/telegram";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Avatar } from "../components/installations";
@@ -97,6 +98,7 @@ function TwoFACard({ mine, onDone }: { mine: Mine; onDone: () => void }) {
       </div>
       <p className="sec-text">{on ? t("sec.2fa.onText") : t("sec.2fa.offText")}</p>
       {!mine.tg_linked && <div className="sec-warn"><Icon name="alert" size={14} /> {t("sec.2fa.noTg")}</div>}
+      {!mine.tg_linked && <TelegramLinkCard onLinked={onDone} />}
       {mine.twofa_forced && <div className="sec-note"><Icon name="shield" size={13} /> {t("sec.2fa.forced")}</div>}
       {!mine.twofa_forced && mine.tg_linked && (
         <button className={`btn ${mine.twofa_enabled ? "" : "primary"}`} onClick={() => setAsk(!mine.twofa_enabled)}>

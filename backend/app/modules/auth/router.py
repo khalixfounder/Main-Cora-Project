@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, get_principal, require
 from app.core.errors import AuthError, BusinessRuleError, Conflict, NotFound, PermissionDenied
@@ -297,6 +298,30 @@ async def me(principal: Principal = Depends(get_principal), session: AsyncSessio
                    security_warning=warning)
 
 
+# ------------------------------------------- linking one's own Telegram to the Cora bot (for login codes)
+@auth_router.post("/telegram/link")
+async def telegram_link(request: Request, principal: Principal = Depends(get_principal),
+                        session: AsyncSession = Depends(get_session)) -> dict:
+    """A one-time t.me link: opening it in Telegram and pressing Start ties that Telegram to this account.
+    An account that already has a Telegram can't move it by itself (an admin unlinks it first),
+    so a stolen session can't redirect the login codes."""
+    user = await session.get(User, principal.id, with_for_update=True)
+    if user.tg_id:
+        raise Conflict("Telegram is already linked", code="telegram_linked")
+    ip, ua = sec.client_info(request)
+    token, expires = await sec.start_link(session, user, ip, ua)
+    record(session, actor_id=user.id, action="auth.telegram_link_started", entity=user,
+           meta={"ip": ip, "device": sec.device_name(ua)})
+    await session.commit()
+    bot = get_settings().bot_username.lstrip("@")
+    return {"url": f"https://t.me/{bot}?start=link_{token}", "bot": bot, "expires_at": expires.isoformat()}
+
+
+@auth_router.get("/telegram/link/status")
+async def telegram_link_status(principal: Principal = Depends(get_principal)) -> dict:
+    return {"linked": bool(principal.user.tg_id), "hint": sec.tg_hint(principal.user)}
+
+
 @auth_router.patch("/me", response_model=s.UserOut)
 async def update_me(
     data: s.MeUpdate,
@@ -460,8 +485,20 @@ async def update_user(
     await _ensure_unique(session, changes.get("email"), changes.get("phone"), exclude_id=user.id)
     before = snapshot(user)
     password = changes.pop("password", None)
+    tg_changed = "tg_id" in changes and changes["tg_id"] != user.tg_id
+    if tg_changed and changes["tg_id"] and await session.scalar(
+            select(User.id).where(User.tg_id == changes["tg_id"], User.id != user.id)):
+        raise Conflict("This Telegram belongs to another account", code="telegram_taken")
     for key, value in changes.items():
         setattr(user, key, value)
+    if tg_changed and user.id != principal.id:
+        # the login codes now go elsewhere: whoever was signed in signs in again with the new Telegram
+        await sec.end_sessions(session, user.id, by=principal.id, reason="telegram_changed")
+        await sec.alert_superadmins(
+            session, type="security.telegram_changed", exclude=principal.id, entity_id=user.id,
+            title="Telegram сотрудника изменён",
+            body=f"{principal.user.full_name} → {user.full_name}: Telegram {'отвязан' if not user.tg_id else 'изменён'}",
+            params={"actor": principal.user.full_name, "name": user.full_name})
     if password:
         await sec.check_password(session, password, user)
         user.password_hash = hash_password(password)
@@ -474,6 +511,12 @@ async def update_user(
     record(session, actor_id=principal.id, action="user.update", entity=user, before=before, after=snapshot(user))
     if password:
         record(session, actor_id=principal.id, action="user.password_reset", entity=user)
+        if user.id != principal.id:
+            sec.tg_message(session, user, sec.PASSWORD_CHANGED_TEXTS, ip="admin", device=principal.user.full_name)
+            await sec.alert_superadmins(
+                session, type="security.password_reset", exclude=principal.id, entity_id=user.id,
+                title="Пароль сотрудника сброшен", body=f"{principal.user.full_name} → {user.full_name}",
+                params={"actor": principal.user.full_name, "name": user.full_name})
     await session.commit()
     return s.UserDetail(**s.UserOut.model_validate(user).model_dump(), role_ids=await _role_ids(session, user.id))
 
@@ -495,8 +538,18 @@ async def set_user_roles(
     session: AsyncSession = Depends(get_session),
 ):
     user = await _get_user(session, user_id)
+    if not principal.user.is_superadmin:
+        if user.id == principal.id:
+            raise PermissionDenied("You cannot change your own roles", code="self_roles")
+        if user.is_superadmin:
+            raise PermissionDenied("Only a superadmin can edit a superadmin")
     before = await _role_ids(session, user.id)
     after = await _set_roles(session, user.id, data.role_ids)
+    if before != after:
+        await sec.alert_superadmins(
+            session, type="security.roles_changed", exclude=principal.id, entity_id=user.id,
+            title="Роли сотрудника изменены", body=f"{principal.user.full_name} → {user.full_name}",
+            params={"actor": principal.user.full_name, "name": user.full_name})
     record(
         session,
         actor_id=principal.id,
@@ -603,8 +656,15 @@ async def set_role_permissions(
     session: AsyncSession = Depends(get_session),
 ):
     role = await _get_role(session, role_id)
+    if not principal.user.is_superadmin and await session.scalar(
+            select(UserRole.role_id).where(UserRole.role_id == role.id, UserRole.user_id == principal.id)):
+        raise PermissionDenied("You cannot change the rights of your own role", code="own_role")
     before = (await _role_out(session, role)).permissions
     after = await _replace_grants(session, role.id, grants)
+    await sec.alert_superadmins(
+        session, type="security.role_rights", exclude=principal.id, entity_type="role", entity_id=role.id,
+        title="Права роли изменены", body=f"{principal.user.full_name} → {role.name}",
+        params={"actor": principal.user.full_name, "name": role.name})
     record(
         session,
         actor_id=principal.id,
@@ -628,6 +688,13 @@ async def delete_role(
     count = await session.scalar(select(func.count()).select_from(UserRole).where(UserRole.role_id == role.id))
     if count and not force:
         raise BusinessRuleError("Role is assigned to users", code="role_in_use", details={"users": count})
+    if not principal.user.is_superadmin and await session.scalar(
+            select(UserRole.role_id).where(UserRole.role_id == role.id, UserRole.user_id == principal.id)):
+        raise PermissionDenied("You cannot delete your own role", code="own_role")
     record(session, actor_id=principal.id, action="role.delete", entity=role, before=snapshot(role))
+    await sec.alert_superadmins(
+        session, type="security.role_rights", exclude=principal.id, entity_type="role", entity_id=role.id,
+        title="Роль удалена", body=f"{principal.user.full_name} → {role.name}",
+        params={"actor": principal.user.full_name, "name": role.name})
     await session.delete(role)
     await session.commit()

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
 import { Layout } from "./components/Layout";
+import { TelegramGate } from "./components/telegram";
 import { Empty, Spinner } from "./components/ui";
 import AuditPage from "./pages/Audit";
 import DashboardPage from "./pages/Dashboard";
@@ -45,6 +46,7 @@ export default function App() {
   const { t } = useI18n();
   if (!ready) return <Spinner />;
   if (!me) return <LoginPage />;
+  if (me.security_warning === "link_telegram") return <TelegramGate />;
   return (
     <Routes>
       <Route element={<Layout />}>

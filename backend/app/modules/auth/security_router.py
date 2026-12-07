@@ -110,6 +110,10 @@ async def toggle_2fa(data: s.TwoFAToggle, principal: Principal = Depends(get_pri
             raise BusinessRuleError("The company policy requires the code for you", code="policy_requires")
     user.twofa_enabled = data.enabled
     record(session, actor_id=user.id, action="auth.2fa_on" if data.enabled else "auth.2fa_off", entity=user)
+    if not data.enabled and (user.is_superadmin or await sec.is_admin(session, user)):
+        await sec.alert_superadmins(session, type="security.2fa_off", exclude=user.id, entity_id=user.id,
+                                    title="Админ отключил код входа", body=user.full_name,
+                                    params={"name": user.full_name})
     await session.commit()
     return {"ok": True, "twofa_enabled": user.twofa_enabled}
 
