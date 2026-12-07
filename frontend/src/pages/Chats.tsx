@@ -10,6 +10,7 @@ import { useI18n } from "../i18n";
 import type { ChatItem, Page } from "../types";
 import { TicketBadge } from "./Support";
 import { PhoneActions, telHref } from "../components/phone";
+import { AvatarEdit } from "../components/avatar";
 import { ContactView, StaffChatView, type Contact, type StaffChatItem } from "../components/staffchat";
 
 // "Hammasi" is the bot inbox, newest first, like Telegram; the rest are one tap away.
@@ -59,7 +60,7 @@ function InfoRow({ icon, label, children }: { icon: string; label: string; child
 }
 
 /** Everything about the customer, opened from the chat header like a Telegram profile. */
-function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
+function ChatInfo({ data, onClose, onChanged }: { data: ChatItem; onClose: () => void; onChanged: () => void }) {
   const { t } = useI18n();
   const { userName } = useAuth();
   const owner = userName(data.responsible_id);
@@ -91,7 +92,8 @@ function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
         </div>
       )}
       <div className="chat-info-hero">
-        <Avatar name={data.name} size={76} />
+        <AvatarEdit subject={`chat:${data.conversation_id}`} name={data.name} src={data.avatar} size={76}
+          canEdit={!!data.can_write} onChange={onChanged} />
         <h3>{data.name}</h3>
         {data.phone && <a href={telHref(data.phone)} className="chat-info-phone">{data.phone}</a>}
         {data.phone && <PhoneActions phone={data.phone} />}
@@ -123,9 +125,9 @@ function ChatInfo({ data, onClose }: { data: ChatItem; onClose: () => void }) {
 }
 
 /** One conversation: a slim header (tap it for the profile), the messages and the composer. */
-function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
+function ChatView({ conv, onBack, onChanged }: { conv: string; onBack: () => void; onChanged: () => void }) {
   const { t } = useI18n();
-  const { data, error } = useApi<ChatItem>(`/chats/${conv}`);
+  const { data, error, reload } = useApi<ChatItem>(`/chats/${conv}`);
   const [info, setInfo] = useState(() => window.innerWidth >= 1500);
   // Only unsolved problems count: the badge disappears once every problem is resolved.
   const nProb = (data?.problems ?? []).filter((p) => p.status !== "resolved" && p.status !== "closed").length;
@@ -137,7 +139,7 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
           <button className="icon-x chats-back" onClick={onBack} aria-label={t("nav.chats")}><Icon name="back" size={16} /></button>
           {error ? <ErrorBox error={error} /> : !data ? <Spinner /> : (
             <button className="chat-head-main" onClick={() => setInfo((v) => !v)} title={t("chat.info")}>
-              <Avatar name={data.name} size={40} />
+              <Avatar name={data.name} size={40} src={data.avatar} />
               <span className="chat-head-text">
                 <b className="chat-title">{data.name}</b>
                 <span className="chat-sub">
@@ -157,7 +159,7 @@ function ChatView({ conv, onBack }: { conv: string; onBack: () => void }) {
         </div>
         <ChatCard bare path={`/chats/${conv}/messages`} sendPath={data?.can_write ? `/chats/${conv}/send` : undefined} />
       </div>
-      {info && data && <ChatInfo data={data} onClose={() => setInfo(false)} />}
+      {info && data && <ChatInfo data={data} onClose={() => setInfo(false)} onChanged={() => { reload(); onChanged(); }} />}
     </div>
   );
 }
@@ -240,7 +242,7 @@ export default function ChatsPage() {
               !staff.data ? <Spinner /> : people.length ? people.map((u) => (
                 <button key={u.user_id} className={`chat-item${person === String(u.user_id) ? " on" : ""}${u.unread ? " unread" : ""}`}
                   onClick={() => open({ u: String(u.user_id) })}>
-                  <Avatar name={u.name} size={40} />
+                  <Avatar name={u.name} size={40} src={u.avatar} />
                   <span className="chat-item-body">
                     <span className="chat-item-top">
                       <b className="chat-item-name">{u.name}</b>
@@ -264,7 +266,7 @@ export default function ChatsPage() {
                   return (
                     <button key={c.conversation_id} className={`chat-item${selected === c.conversation_id ? " on" : ""}`}
                       onClick={() => open({ c: c.conversation_id })}>
-                      <Avatar name={c.name} size={40} />
+                      <Avatar name={c.name} size={40} src={c.avatar} />
                       <span className="chat-item-body">
                         <span className="chat-item-top">
                           <b className="chat-item-name">{c.name}</b>
@@ -295,7 +297,7 @@ export default function ChatsPage() {
                       const owner = userName(x.responsible_id);
                       return (
                         <button key={key} className={`chat-item${contactKey === key ? " on" : ""}`} onClick={() => open({ p: key })}>
-                          <Avatar name={x.name} size={40} />
+                          <Avatar name={x.name} size={40} src={x.avatar} />
                           <span className="chat-item-body">
                             <span className="chat-item-top">
                               <b className="chat-item-name">{x.name}</b>
@@ -331,9 +333,9 @@ export default function ChatsPage() {
           {person ? (
             <StaffChatView key={`u${person}`} userId={Number(person)} onBack={() => open({})} onRead={staff.reload} />
           ) : contact ? (
-            <ContactView key={contactKey!} c={contact} onBack={() => open({})} />
+            <ContactView key={contactKey!} c={contact} onBack={() => open({})} onChanged={contacts.reload} />
           ) : selected ? (
-            <ChatView key={selected} conv={selected} onBack={() => open({})} />
+            <ChatView key={selected} conv={selected} onBack={() => open({})} onChanged={list.reload} />
           ) : (
             <div className="chats-placeholder">
               <div className="empty-ico"><Icon name="chat" size={30} /></div>

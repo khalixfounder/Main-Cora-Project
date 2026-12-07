@@ -1559,3 +1559,16 @@ a.au-obj { color: #1d6fd1; background: #eef5ff; } a.au-obj:hover { text-decorati
 .contact-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .contact-note { max-width: 360px; }
 @media (max-width: 380px) { .chat-tabs button { font-size: 12px; gap: 4px; } }
+
+/* profile photos: tap the picture to put one */
+img.avatar.photo { object-fit: cover; background: #eef2f7; display: inline-block; }
+.avatar-edit { position: relative; display: inline-block; flex: none; }
+.avatar-edit-btn { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 30%; display: block; position: relative; }
+.avatar-edit-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.avatar-edit-cam { position: absolute; inset: 0; border-radius: 30%; display: grid; place-items: center; color: #fff;
+  background: rgba(12, 31, 61, 0.45); opacity: 0; transition: opacity 0.15s; }
+.avatar-edit-btn:hover .avatar-edit-cam, .avatar-edit.busy .avatar-edit-cam { opacity: 1; }
+@media (hover: none) { .avatar-edit-cam { opacity: 1; background: transparent; place-items: end; padding: 4px; }
+  .avatar-edit-cam svg { background: var(--accent); border-radius: 50%; padding: 4px; box-sizing: content-box; } }
+.avatar-edit-del { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff;
+  background: #e11d48; color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }

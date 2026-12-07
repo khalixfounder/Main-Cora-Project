@@ -125,6 +125,8 @@ export const api = {
   del: <T,>(path: string) => request<T>("DELETE", path),
   /** multipart/form-data (file uploads). */
   upload: <T,>(path: string, form: FormData) => request<T>("POST", path, form),
+  /** multipart/form-data, replacing what is there (a profile photo). */
+  putForm: <T,>(path: string, form: FormData) => request<T>("PUT", path, form),
   /** Download a file (CSV export) with the auth header. */
   async download(path: string, filename: string, params?: Query) {
     const res = await raw("GET", path + qs(params));

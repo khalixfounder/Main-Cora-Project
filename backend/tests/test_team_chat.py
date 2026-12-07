@@ -46,3 +46,28 @@ async def test_new_employee_gets_a_welcome_from_the_founder(client, admin):
         m = (await db.scalars(select(StaffMessage).where(StaffMessage.recipient_id == r.json()["id"]))).one()
     assert m.sender_id == me.id
     assert "CORA" in m.text and "Sotuv menejeri" in m.text and me.full_name in m.text
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+async def test_avatar_upload_for_lead_and_self(client, admin, sales):
+    me, h = admin
+    seller, hs = sales
+    lead = (await client.post("/leads", json={"title": "Rasmli lid", "phone": "+992901117766"}, headers=h)).json()
+    r = await client.put(f"/avatars/lead:{lead['id']}", files={"file": ("a.png", PNG, "image/png")}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["url"].startswith("/api/v1/integrations/files/")
+    pic = (await client.get(r.json()["url"].replace("/api/v1", ""))).status_code
+    assert pic == 200
+    items = (await client.get("/chats/contacts?kind=lead&q=Rasmli", headers=h)).json()["items"]
+    assert items[0]["avatar"]
+    bad = await client.put(f"/avatars/lead:{lead['id']}", files={"file": ("x.png", b"<svg/>", "image/png")}, headers=h)
+    assert bad.status_code == 422
+    # an employee sets their own photo, not someone else's
+    assert (await client.put(f"/avatars/user:{seller.id}", files={"file": ("a.png", PNG, "image/png")}, headers=hs)).status_code == 200
+    assert (await client.put(f"/avatars/user:{me.id}", files={"file": ("a.png", PNG, "image/png")}, headers=hs)).status_code == 403
+    staff = (await client.get("/chats/staff", headers=h)).json()["items"]
+    assert next(x for x in staff if x["user_id"] == seller.id)["avatar"]
+    assert (await client.delete(f"/avatars/lead:{lead['id']}", headers=h)).status_code == 204
+    assert (await client.put("/avatars/nonsense:1", files={"file": ("a.png", PNG, "image/png")}, headers=h)).status_code == 404

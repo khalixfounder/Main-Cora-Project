@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Text
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, utcnow
@@ -20,3 +20,18 @@ class StaffMessage(IdMixin, Base):
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Avatar(IdMixin, Base):
+    """A profile photo set in Cora for a chat, a lead, an installation or an employee.
+
+    `subject` is "chat:<conversation>", "lead:<id>", "customer:<id>" or "user:<id>"; the picture
+    itself is a stored file (bot_files) reached through a signed link.
+    """
+
+    __tablename__ = "avatars"
+
+    subject: Mapped[str] = mapped_column(String(80), unique=True)
+    file_key: Mapped[str] = mapped_column(String(32))
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

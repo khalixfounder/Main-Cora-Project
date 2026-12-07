@@ -6,20 +6,21 @@ import { fmtDateTime, sourceLabel, stageLabel, TZ } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import { Avatar } from "./installations";
+import { AvatarEdit } from "./avatar";
 import { PhoneActions, telHref } from "./phone";
 import { ErrorBox, Icon, Spinner, useToast } from "./ui";
 
 export type StaffChatItem = {
-  user_id: number; name: string; phone: string | null; is_superadmin: boolean;
+  user_id: number; name: string; phone: string | null; is_superadmin: boolean; avatar?: string | null;
   last_text: string | null; last_mine: boolean | null; last_at: string | null; unread: number;
 };
 type StaffMsg = { id: number; sender_id: number; recipient_id: number; text: string; created_at: string; read_at: string | null };
 type StaffConv = {
-  user: { id: number; name: string; phone: string | null; email: string | null; is_active: boolean; is_superadmin: boolean; region: string | null };
+  user: { id: number; name: string; avatar?: string | null; phone: string | null; email: string | null; is_active: boolean; is_superadmin: boolean; region: string | null };
   messages: StaffMsg[];
 };
 export type Contact = {
-  type: "lead" | "customer"; id: number; name: string; contact: string | null; phone: string | null;
+  type: "lead" | "customer"; id: number; name: string; avatar?: string | null; contact: string | null; phone: string | null;
   source?: string; stage?: string | null; status: string; responsible_id: number | null; at: string;
 };
 
@@ -29,7 +30,7 @@ const DAY = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, day: "2-digit", mon
 /** A conversation with a colleague: plain messages, read once opened, refreshed every few seconds. */
 export function StaffChatView({ userId, onBack, onRead }: { userId: number; onBack: () => void; onRead: () => void }) {
   const { t } = useI18n();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const toast = useToast();
   const { data, error, reload } = useApi<StaffConv>(`/chats/staff/${userId}`);
   const [text, setText] = useState("");
@@ -67,7 +68,8 @@ export function StaffChatView({ userId, onBack, onRead }: { userId: number; onBa
           <button className="icon-x chats-back" onClick={onBack} aria-label={t("nav.chats")}><Icon name="back" size={16} /></button>
           {error ? <ErrorBox error={error} /> : !data ? <Spinner /> : (
             <div className="chat-head-main">
-              <Avatar name={data.user.name} size={40} />
+              <AvatarEdit subject={`user:${data.user.id}`} name={data.user.name} src={data.user.avatar} size={40}
+                canEdit={can("users.manage") || data.user.id === me?.user.id} onChange={() => reload()} />
               <span className="chat-head-text">
                 <b className="chat-title">{data.user.name}</b>
                 <span className="chat-sub">
@@ -120,9 +122,9 @@ export function StaffChatView({ userId, onBack, onRead }: { userId: number; onBa
 }
 
 /** A lead or an installed customer with no bot conversation yet: reach them by phone or Telegram, or open the card. */
-export function ContactView({ c, onBack }: { c: Contact; onBack: () => void }) {
+export function ContactView({ c, onBack, onChanged }: { c: Contact; onBack: () => void; onChanged?: () => void }) {
   const { t } = useI18n();
-  const { userName } = useAuth();
+  const { userName, can } = useAuth();
   const owner = userName(c.responsible_id);
   const path = c.type === "lead" ? `/leads/${c.id}` : `/installations/${c.id}`;
   return (
@@ -131,7 +133,7 @@ export function ContactView({ c, onBack }: { c: Contact; onBack: () => void }) {
         <div className="chat-pane-head">
           <button className="icon-x chats-back" onClick={onBack} aria-label={t("nav.chats")}><Icon name="back" size={16} /></button>
           <div className="chat-head-main">
-            <Avatar name={c.name} size={40} />
+            <Avatar name={c.name} size={40} src={c.avatar} />
             <span className="chat-head-text">
               <b className="chat-title">{c.name}</b>
               <span className="chat-sub"><span>{c.phone ?? "—"}</span></span>
@@ -140,7 +142,8 @@ export function ContactView({ c, onBack }: { c: Contact; onBack: () => void }) {
           {c.phone && <PhoneActions phone={c.phone} />}
         </div>
         <div className="contact-pane">
-          <Avatar name={c.name} size={84} />
+          <AvatarEdit subject={`${c.type}:${c.id}`} name={c.name} src={c.avatar} size={84}
+            canEdit={can(c.type === "lead" ? "leads.edit" : "customers.edit")} onChange={onChanged} />
           <h3>{c.name}</h3>
           {c.contact && <div className="muted">{c.contact}</div>}
           {c.phone && <a href={telHref(c.phone)} className="chat-info-phone">{c.phone}</a>}

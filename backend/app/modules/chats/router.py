@@ -141,9 +141,16 @@ async def _describe(session: AsyncSession, rows) -> list[dict]:
     )).all():
         authors.setdefault(cid, []).append(author)
 
+    from app.modules.chats.avatars import links as avatar_links
+
+    pics = await avatar_links(session, [f"chat:{c}" for c in convs]
+                              + [f"lead:{x.id}" for x in leads.values()]
+                              + [f"customer:{x.customer_id}" for x in leads.values() if x.customer_id]
+                              + [f"customer:{x.customer_id}" for x in tickets.values() if x.customer_id])
     out = []
     for r in rows:
         t, l = tickets.get(r.conversation_id), leads.get(r.conversation_id)
+        cust = (l.customer_id if l else None) or (t.customer_id if t else None)
         bot = ((l.extra if l else None) or (t.extra if t else None) or {}).get("bot") or {}
         staff = set(authors.get(r.conversation_id, []))
         for name in (t.manager_name if t else None, bot.get("manager")):
@@ -162,7 +169,9 @@ async def _describe(session: AsyncSession, rows) -> list[dict]:
             "ticket": {"id": t.id, "status": t.status, "problem": t.problem} if t else None,
             "lead": {"id": l.id, "status": l.status, "stage": stages[l.stage_id].name if l.stage_id in stages else None} if l else None,
             "rating": bot.get("rating"),
-            "customer_id": (l.customer_id if l else None) or (t.customer_id if t else None),
+            "customer_id": cust,
+            "avatar": pics.get(f"chat:{r.conversation_id}") or (pics.get(f"lead:{l.id}") if l else None)
+            or (pics.get(f"customer:{cust}") if cust else None),
             "staff": sorted(staff),
         })
     return out
@@ -196,7 +205,10 @@ async def chat_contacts(
                                       .limit(limit).offset(offset))).all()
         stages = {s.id: s.name for s in await session.scalars(
             select(PipelineStage).where(PipelineStage.id.in_({r.stage_id for r in rows} or {0})))}
-        items = [{"type": "lead", "id": r.id, "name": r.title, "contact": r.contact_name, "phone": r.phone,
+        from app.modules.chats.avatars import links as avatar_links
+
+        pics = await avatar_links(session, [f"lead:{r.id}" for r in rows])
+        items = [{"type": "lead", "id": r.id, "avatar": pics.get(f"lead:{r.id}"), "name": r.title, "contact": r.contact_name, "phone": r.phone,
                   "source": r.source, "stage": stages.get(r.stage_id), "status": r.status,
                   "responsible_id": r.responsible_id, "at": r.created_at} for r in rows]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
@@ -215,7 +227,10 @@ async def chat_contacts(
     rows = (await session.scalars(select(Customer).where(*where)
                                   .order_by(Customer.installed_at.desc().nulls_last(), Customer.id.desc())
                                   .limit(limit).offset(offset))).all()
-    items = [{"type": "customer", "id": r.id, "name": r.business_name, "contact": r.owner_name, "phone": r.phone,
+    from app.modules.chats.avatars import links as avatar_links
+
+    pics = await avatar_links(session, [f"customer:{r.id}" for r in rows])
+    items = [{"type": "customer", "id": r.id, "avatar": pics.get(f"customer:{r.id}"), "name": r.business_name, "contact": r.owner_name, "phone": r.phone,
               "status": r.subscription_status, "responsible_id": r.attached_user_id,
               "at": r.installed_at or r.created_at} for r in rows]
     return {"items": items, "total": total, "limit": limit, "offset": offset}

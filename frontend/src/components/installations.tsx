@@ -358,10 +358,14 @@ function initials(name: string): string {
   return (words[0][0] + (words[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function Avatar({ name, size = 38 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 38, src }: { name: string; size?: number; src?: string | null }) {
+  const [broken, setBroken] = useState(false);
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const [a, b] = AVATAR_TONES[h % AVATAR_TONES.length];
+  if (src && !broken) {
+    return <img className="avatar photo" src={src} alt={name} width={size} height={size} style={{ width: size, height: size }} onError={() => setBroken(true)} />;
+  }
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.36, background: `linear-gradient(135deg, ${a}, ${b})` }}>
       {initials(name)}

@@ -13,6 +13,7 @@ from app.core.db import get_session, utcnow
 from app.core.deps import Principal, get_principal
 from app.core.errors import BusinessRuleError, NotFound
 from app.modules.auth.models import User
+from app.modules.chats.avatars import links as avatar_links
 from app.modules.chats.models import StaffMessage
 
 router = APIRouter(prefix="/chats/staff", tags=["chats"])
@@ -59,8 +60,9 @@ async def staff_chats(
         p = f"%{q.strip()}%"
         stmt = stmt.where(or_(User.full_name.ilike(p), User.phone.ilike(p), User.email.ilike(p)))
     rows = (await session.execute(stmt.order_by(last.c.created_at.desc().nulls_last(), User.full_name))).all()
+    pics = await avatar_links(session, [f"user:{u.id}" for u, *_ in rows])
     items = [{
-        "user_id": u.id, "name": u.full_name, "phone": u.phone, "is_superadmin": u.is_superadmin,
+        "user_id": u.id, "name": u.full_name, "avatar": pics.get(f"user:{u.id}"), "phone": u.phone, "is_superadmin": u.is_superadmin,
         "last_text": text, "last_mine": sender == me if sender else None, "last_at": at,
         "unread": unread.get(u.id, 0),
     } for u, text, sender, at in rows]
@@ -100,7 +102,8 @@ async def staff_messages(
                                    StaffMessage.read_at.is_(None)).values(read_at=utcnow()))
     await session.commit()
     return {
-        "user": {"id": user.id, "name": user.full_name, "phone": user.phone, "email": user.email,
+        "user": {"id": user.id, "name": user.full_name,
+                 "avatar": (await avatar_links(session, [f"user:{user.id}"])).get(f"user:{user.id}"), "phone": user.phone, "email": user.email,
                  "is_active": user.is_active, "is_superadmin": user.is_superadmin, "region": user.region},
         "messages": [_out(m) for m in reversed(rows)],
     }
