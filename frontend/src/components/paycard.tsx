@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtMoney } from "../format";
 import { useApi } from "../hooks";
@@ -119,6 +120,7 @@ export function BankCard({ acc, masked = true, selected, onClick, showBalance = 
 export function kindsFor(method: string | undefined): string[] | null {
   if (method === "manual" || method === "cash") return ["cash"];
   if (method === "card") return ["card", "bank", "wallet"];
+  if (method === "transfer") return ["bank", "card", "wallet"];
   return null;
 }
 
@@ -128,7 +130,7 @@ export function AccountSelect({ value, onChange, full, method, preview = true }:
   value: string; onChange: (v: string) => void; full?: boolean; method?: string; preview?: boolean;
 }) {
   const { t } = useI18n();
-  const { can } = useAuth();
+  const { can, settings } = useAuth();
   const list = useApi<{ items: Account[] }>(can("accounts.view") ? "/accounts" : null);
   const all = (list.data?.items ?? []).filter((a) => a.is_active);
   const kinds = kindsFor(method);
@@ -148,7 +150,20 @@ export function AccountSelect({ value, onChange, full, method, preview = true }:
           <option key={a.id} value={a.id}>{a.is_primary ? "★ " : ""}{a.name}{a.card_number ? ` · ${fmtCard(a.card_number, true)}` : ""}</option>
         ))}
       </select>
-      {kinds && !fitting.length && <span className="hint">{t(kinds.includes("cash") ? "acc.noCashDesk" : "acc.noCard")}</span>}
+      {kinds && !fitting.length && (
+        <span className="acc-missing">
+          <Icon name="alert" size={14} />
+          <span className="grow">{t(kinds.includes("cash") ? "acc.noCashDesk" : "acc.noCard")}</span>
+          {kinds.includes("cash") && can("accounts.manage") && (
+            <button type="button" className="btn sm" onClick={async (e) => {
+              e.preventDefault();
+              const made = await api.post<Account>("/accounts", { name: t("acc.cashName"), kind: "cash", currency: settings?.default_currency || "TJS" })
+                .catch(() => null);
+              if (made) { await list.reload(); onChange(String(made.id)); }
+            }}><Icon name="plus" size={13} /> {t("acc.makeCash")}</button>
+          )}
+        </span>
+      )}
       {preview && shown && <AccountChip acc={shown} />}
     </Field>
   );

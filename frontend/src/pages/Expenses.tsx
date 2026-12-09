@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { FilePick } from "../components/filepick";
 import { MoneyInput } from "../components/money";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -104,14 +105,14 @@ function ExpenseModal({ expense, cats, onClose, onSaved }: {
             {METHODS.map((m) => <option key={m} value={m}>{t(`exp.method.${m}`)}</option>)}
           </select>
         </Field>
-        <AccountSelect value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} full />
+        <AccountSelect value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} method={f.method} full />
         <Field label={t("f.notes")} full>
           <textarea className="input" rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
         </Field>
-        <Field label={t("exp.receipt")} full>
-          <input className="input" type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          {expense?.receipt && !file && <a className="small" href={expense.receipt} target="_blank" rel="noreferrer">{t("exp.receiptOpen")}</a>}
-        </Field>
+        <div className="field full">
+          <span>{t("exp.receipt")}</span>
+          <FilePick file={file} onChange={setFile} existing={expense?.receipt} existingLabel={t("exp.receiptOpen")} />
+        </div>
       </form>
     </Modal>
   );
