@@ -39,7 +39,7 @@ export default function LoginPage() {
           <h2>{t("login.headline")}</h2>
           <p>{t("login.text")}</p>
           <div className="row" style={{ gap: 8, marginTop: 18 }}>
-            {["BITO ERP", "BITO POS", "BiOne"].map((p) => <span key={p} className="login-chip">{p}</span>)}
+            {["crm", "pos", "stock", "reports"].map((k) => <span key={k} className="login-chip">{t(`login.chip.${k}`)}</span>)}
           </div>
         </div>
         <span className="small" style={{ color: "#7f95c4" }}>© {new Date().getFullYear()} Cora</span>

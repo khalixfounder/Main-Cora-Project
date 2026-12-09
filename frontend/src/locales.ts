@@ -10,17 +10,21 @@ type Row = [uz: string, tg: string, ru: string, en: string];
 const T: Record<string, Row> = {
   // ------------------------------------------------------------------ login
   "login.headline": [
-    "Biznes auditi va hisobni avtomatlashtirish",
-    "Аудити тиҷорат ва автоматикунонии баҳисобгирӣ",
-    "Аудит бизнеса и автоматизация учёта",
-    "Business audit and accounting automation",
+    "Biznesingizni to'liq avtomatlashtiramiz",
+    "Тиҷорати шуморо пурра автоматӣ мекунем",
+    "Автоматизируем ваш бизнес целиком",
+    "We automate your whole business",
   ],
   "login.text": [
-    "Cora — BITO'ning Tojikistondagi rasmiy hamkori. BITO ERP · POS · BiOne asosida CRM, kassa, ombor va analitikani joriy qilamiz.",
-    "Cora — шарики расмии BITO дар Тоҷикистон. Дар асоси BITO ERP · POS · BiOne CRM, касса, анбор ва таҳлилро ҷорӣ мекунем.",
-    "Cora — официальный партнёр BITO в Таджикистане. Внедряем CRM, кассу, склад и аналитику на BITO ERP · POS · BiOne.",
-    "Cora is the official BITO partner in Tajikistan. We set up CRM, cash registers, warehouse and analytics on BITO ERP · POS · BiOne.",
+    "Cora — biznesni avtomatlashtirish kompaniyasi. Savdo, kassa, ombor, CRM va hisobotlarni biznesingizga mos tizimlar bilan joriy qilamiz, sozlaymiz va qo'llab-quvvatlaymiz.",
+    "Cora — ширкати автоматикунонии тиҷорат. Савдо, касса, анбор, CRM ва ҳисоботҳоро бо системаҳои мувофиқи тиҷорати шумо ҷорӣ, танзим ва дастгирӣ мекунем.",
+    "Cora — компания по автоматизации бизнеса. Внедряем, настраиваем и сопровождаем продажи, кассу, склад, CRM и отчётность на системах, которые подходят именно вашему бизнесу.",
+    "Cora is a business automation company. We set up, tune and support sales, cash registers, warehouse, CRM and reporting on the systems that fit your business.",
   ],
+  "login.chip.crm": ["CRM", "CRM", "CRM", "CRM"],
+  "login.chip.pos": ["Kassa", "Касса", "Касса", "Cash desk"],
+  "login.chip.stock": ["Ombor", "Анбор", "Склад", "Warehouse"],
+  "login.chip.reports": ["Hisobotlar", "Ҳисоботҳо", "Отчёты", "Reports"],
   "login.login": ["Email yoki telefon", "Email ё телефон", "Email или телефон", "Email or phone"],
   "login.password": ["Parol", "Парол", "Пароль", "Password"],
   "login.submit": ["Kirish", "Ворид шудан", "Войти", "Sign in"],
@@ -433,10 +437,10 @@ const T: Record<string, Row> = {
 
   // ----------------------------------------------------------- installations
   "inst.sub": [
-    "Har bir o'rnatilgan BITO ERP / POS / BiOne va uning obunasi",
-    "Ҳар як насби BITO ERP / POS / BiOne ва обунаи он",
-    "Каждая установка BITO ERP / POS / BiOne и её подписка",
-    "Every BITO ERP / POS / BiOne installation and its subscription",
+    "Har bir o'rnatilgan tizim va uning obunasi",
+    "Ҳар як системаи насбшуда ва обунаи он",
+    "Каждая установленная система и её подписка",
+    "Every installed system and its subscription",
   ],
   "inst.new": ["Yangi ustanovka", "Насби нав", "Новая установка", "New installation"],
   "inst.edit": ["Ustanovkani tahrirlash", "Таҳрири насб", "Редактировать установку", "Edit installation"],
