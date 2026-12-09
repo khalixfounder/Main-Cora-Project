@@ -70,3 +70,18 @@ async def test_absences_and_import_from_team(client, admin, sales):
     assert ok.status_code == 201 and ok.json()["days"] == 3
     sheet = (await client.get("/hr/payroll?period=2026-12", headers=h)).json()
     assert next(r for r in sheet["rows"] if r["employee_id"] == emp["id"])["days_away"] == 3
+
+
+async def test_expense_trend_by_month_and_currency(client, admin):
+    from datetime import date
+
+    _, h = admin
+    cats = (await client.get("/expenses/categories", headers=h)).json()
+    rent = next(c for c in cats if c["name"] == "Ijara")
+    today = date.today().isoformat()
+    for amount, cur in (("100", "TJS"), ("50", "TJS"), ("20", "USD")):
+        await client.post("/expenses", json={"spent_on": today, "category_id": rent["id"], "amount": amount, "currency": cur}, headers=h)
+    tr = (await client.get("/expenses/trend?months=6", headers=h)).json()
+    assert len(tr["months"]) == 6 and tr["months"][-1] == today[:7]
+    assert tr["series"]["TJS"][-1] == "150.00" and tr["series"]["USD"][-1] == "20.00"
+    assert tr["series"]["TJS"][0] == "0.00"

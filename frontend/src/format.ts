@@ -172,3 +172,36 @@ export function regionLabel(r: string | null | undefined): string {
   const [ru, uz, tg, en] = found.row;
   return ({ uz, tg, ru, en } as Record<string, string>)[currentLang()] ?? ru;
 }
+
+// Browsers rarely ship Uzbek and Tajik month and day names, so those two are spelled out here.
+const OWN_NAMES: Record<string, { long: string[]; short: string[]; days: string[] }> = {
+  uz: {
+    long: ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"],
+    short: ["Yan", "Fev", "Mar", "Apr", "May", "Iyn", "Iyl", "Avg", "Sen", "Okt", "Noy", "Dek"],
+    days: ["yak", "dush", "sesh", "chor", "pay", "jum", "shan"],
+  },
+  tg: {
+    long: ["январ", "феврал", "март", "апрел", "май", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"],
+    short: ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"],
+    days: ["якш", "душ", "сеш", "чор", "пан", "ҷум", "шан"],
+  },
+};
+const INTL_LOCALE: Record<string, string> = { ru: "ru", en: "en" };
+
+/** "2026-12" → "Dek" (short) or "dekabr 2026" (long), in the interface language. */
+export function monthLabel(ym: string, lang: string, form: "short" | "long" = "short"): string {
+  const [y, m] = ym.split("-").map(Number);
+  const own = OWN_NAMES[lang];
+  if (own) return form === "short" ? own.short[m - 1] : `${own.long[m - 1]} ${y}`;
+  const d = new Date(y, m - 1, 15, 12);
+  const s = new Intl.DateTimeFormat(INTL_LOCALE[lang] ?? "ru", form === "short" ? { month: "short" } : { month: "long", year: "numeric" }).format(d);
+  return form === "short" ? s.replace(".", "") : s;
+}
+
+/** "2026-12-09" → "9 dekabr, chor". */
+export function dayLabel(ymd: string, lang: string): string {
+  const d = new Date(`${ymd}T12:00:00`);
+  const own = OWN_NAMES[lang];
+  if (own) return `${d.getDate()} ${own.long[d.getMonth()]}, ${own.days[d.getDay()]}`;
+  return new Intl.DateTimeFormat(INTL_LOCALE[lang] ?? "ru", { day: "numeric", month: "long", weekday: "short" }).format(d);
+}

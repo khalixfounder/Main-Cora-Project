@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
 import { ColumnChart, compact, HBars, LineChart, SegmentBar, SERIES } from "../components/charts";
 import { ErrorBox, Icon, Spinner } from "../components/ui";
-import { fmtMoney, plural, sourceLabel, stageLabel } from "../format";
+import { fmtMoney, monthLabel, plural, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 
@@ -37,7 +37,6 @@ type Analytics = {
 };
 
 const PERIODS = ["7d", "30d", "90d", "12m"] as const;
-const LOCALE: Record<string, string> = { uz: "uz-Latn", tg: "tg", ru: "ru", en: "en" };
 const STATUS_COLORS: Record<string, string> = { trial: "#0ea5e9", active: "#10b981", overdue: "#f43f5e", blocked: "#94a3b8" };
 
 /** Percent change; `null` when there is nothing to compare with. */
@@ -46,7 +45,7 @@ function change(now: number, prev: number): number | null {
   return Math.round(((now - prev) / prev) * 100);
 }
 
-function Delta({ now, prev, lowerIsBetter }: { now: number | null | undefined; prev: number | null | undefined; lowerIsBetter?: boolean }) {
+export function Delta({ now, prev, lowerIsBetter }: { now: number | null | undefined; prev: number | null | undefined; lowerIsBetter?: boolean }) {
   const { t } = useI18n();
   if (now == null || prev == null) return null;
   const c = change(now, prev);
@@ -99,20 +98,17 @@ export default function AnalyticsPage() {
   const period = (params.get("period") as (typeof PERIODS)[number]) ?? "30d";
   const { data, error, loading } = useApi<Analytics>("/reports/analytics", { period });
 
-  const locale = LOCALE[lang] ?? "ru";
   const isMonth = data?.unit === "month";
   const tick = (l: string) => {
     if (isMonth) {
-      const [y, m] = l.split("-").map(Number);
-      return new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(y, m - 1, 1)).replace(".", "");
+      return monthLabel(l, lang);
     }
     const [, m, d] = l.split("-");
     return `${d}.${m}`;
   };
   const title = (l: string) => {
     if (isMonth) {
-      const [y, m] = l.split("-").map(Number);
-      return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
+      return monthLabel(l, lang, "long");
     }
     const [y, m, d] = l.split("-");
     return `${d}.${m}.${y}`;

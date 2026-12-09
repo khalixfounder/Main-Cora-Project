@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { Avatar, CurrencySwitch } from "../components/installations";
 import { PhoneActions, PhoneInput } from "../components/phone";
 import { Badge, ConfirmDelete, Empty, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
-import { fmtDate, fmtMoney, toDateInput } from "../format";
+import { fmtDate, fmtMoney, monthLabel, toDateInput } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import type { User } from "../types";
@@ -184,7 +184,7 @@ function AbsenceForm({ employees, employeeId, onClose, onSaved }: { employees: E
 
 /** One person: the card, every payment and fine, the days away. */
 function EmployeeView({ id, employees, onClose, onChanged }: { id: number; employees: Employee[]; onClose: () => void; onChanged: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { can, userName } = useAuth();
   const toast = useToast();
   const card = useApi<EmployeeCard>(`/hr/employees/${id}`);
@@ -199,7 +199,7 @@ function EmployeeView({ id, employees, onClose, onChanged }: { id: number; emplo
     <Modal wide title={e?.full_name ?? "…"} onClose={onClose} footer={<button className="btn" onClick={onClose}>{t("common.close")}</button>}>
       {!e ? <Spinner /> : (
         <div className="stack" style={{ gap: 16 }}>
-          <div className="hr-head">
+          <div className="hr-head hr-profile">
             <Avatar name={e.full_name} size={56} />
             <div className="grow">
               <div className="row" style={{ gap: 8 }}>
@@ -252,7 +252,7 @@ function EmployeeView({ id, employees, onClose, onChanged }: { id: number; emplo
                     <tr key={x.id}>
                       <td>{fmtDate(x.paid_on)}</td>
                       <td><span className={`hr-kind k-${x.kind}`}>{t(`hr.kind.${x.kind}`)}</span>{x.note && <div className="small muted">{x.note}</div>}</td>
-                      <td>{x.period}</td>
+                      <td>{monthLabel(x.period, lang, "long")}</td>
                       <td className="right"><b>{x.kind === "deduction" ? "−" : ""}{fmtMoney(x.amount, x.currency)}</b></td>
                       <td className="right">{manage && (
                         <button className="icon-btn del" aria-label={t("common.delete")}
@@ -295,63 +295,124 @@ function EmployeeView({ id, employees, onClose, onChanged }: { id: number; emplo
   );
 }
 
-function PayrollTab({ employees, open }: { employees: Employee[]; open: (id: number) => void }) {
+/** Given so far against what is owed for the month, as a share 0..1. */
+function payShare(r: SheetRow | undefined): { given: number; payable: number; share: number } {
+  if (!r) return { given: 0, payable: 0, share: 0 };
+  const payable = Number(r.salary) + Number(r.bonus) - Number(r.deduction);
+  const given = Number(r.advance) + Number(r.paid);
+  return { given, payable, share: payable > 0 ? Math.min(1, given / payable) : 0 };
+}
+
+function Progress({ share, tone }: { share: number; tone?: "ok" | "warn" }) {
+  return <span className={`hr-progress${tone ? ` ${tone}` : ""}`}><span style={{ width: `${Math.round(share * 100)}%` }} /></span>;
+}
+
+function useTenure() {
+  const { t } = useI18n();
+  return (from: string | null) => {
+    if (!from) return null;
+    const a = new Date(`${from}T12:00:00`), b = new Date();
+    let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+    if (b.getDate() < a.getDate()) m -= 1;
+    if (m < 0) return null;
+    const y = Math.floor(m / 12);
+    m %= 12;
+    if (!y && !m) return t("hr.newcomer");
+    return [y ? t("hr.years", { n: y }) : "", m ? t("hr.months", { n: m }) : ""].filter(Boolean).join(" ");
+  };
+}
+
+function PayrollTab({ open }: { open: (id: number) => void }) {
   const { t } = useI18n();
   const { can } = useAuth();
+  const toast = useToast();
   const [period, setPeriod] = useState(thisMonth());
   const sheet = useApi<Sheet>("/hr/payroll", { period });
   const { run } = useAction();
   const [entry, setEntry] = useState<{ row: SheetRow; kind: string } | null>(null);
+  const [payAll, setPayAll] = useState(false);
   const manage = can("hr.manage");
+  const rows = sheet.data?.rows ?? [];
+  const owed = rows.filter((r) => Number(r.due) > 0);
   const pay = async (r: SheetRow) => {
     if (await run(() => api.post("/hr/payroll/pay", { employee_id: r.employee_id, period }), t("hr.paidToast", { name: r.full_name }))) sheet.reload();
   };
+  const payEveryone = async () => {
+    for (const r of owed) await api.post("/hr/payroll/pay", { employee_id: r.employee_id, period });
+    toast(t("hr.paidAll", { n: owed.length }));
+    sheet.reload();
+  };
   return (
     <>
-      <div className="row" style={{ gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-        <input className="input sm" type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} style={{ width: 170 }} />
+      <div className="hr-toolbar">
+        <input className="input sm" type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} style={{ width: 180 }} />
         <span className="muted small grow">{t("hr.payrollHint")}</span>
+        {manage && owed.length > 1 && (
+          <button className="btn primary" onClick={() => setPayAll(true)}><Icon name="wallet" size={15} /> {t("hr.payAll", { n: owed.length })}</button>
+        )}
       </div>
       {sheet.data && Object.keys(sheet.data.totals).length > 0 && (
-        <div className="grid grid-3" style={{ marginBottom: 12 }}>
-          {Object.entries(sheet.data.totals).map(([cur, x]) => (
-            <div key={cur} className="card stat">
-              <div className="label">{t("hr.toPay")} · {cur}</div>
-              <div className="value" style={{ fontSize: 22 }}>{fmtMoney(x.due, cur)}</div>
-              <div className="hint">{t("hr.fund")}: {fmtMoney(x.salary, cur)} · {t("hr.paidOut")}: {fmtMoney(Number(x.paid) + Number(x.advance), cur)}</div>
-            </div>
-          ))}
+        <div className="hr-sum-grid">
+          {Object.entries(sheet.data.totals).map(([cur, x]) => {
+            const payable = Number(x.salary) + Number(x.bonus) - Number(x.deduction);
+            const given = Number(x.advance) + Number(x.paid);
+            const share = payable > 0 ? Math.min(1, given / payable) : 0;
+            return (
+              <div key={cur} className="card hr-sum">
+                <div className="hr-sum-top">
+                  <div>
+                    <div className="hr-sum-label">{t("hr.toPay")} · {cur}</div>
+                    <div className="hr-sum-value">{fmtMoney(x.due, cur)}</div>
+                  </div>
+                  <div className="hr-ring" style={{ ["--p" as string]: `${Math.round(share * 100)}` }}><span>{Math.round(share * 100)}%</span></div>
+                </div>
+                <Progress share={share} tone={share >= 1 ? "ok" : undefined} />
+                <div className="hr-sum-meta">
+                  <span>{t("hr.fund")}: <b>{fmtMoney(x.salary, cur)}</b></span>
+                  {Number(x.bonus) > 0 && <span className="pos">+{fmtMoney(x.bonus, cur)}</span>}
+                  {Number(x.deduction) > 0 && <span className="neg">−{fmtMoney(x.deduction, cur)}</span>}
+                  <span>{t("hr.paidOut")}: <b>{fmtMoney(given, cur)}</b></span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="card">
-        {!sheet.data ? <Spinner /> : sheet.data.rows.length === 0 ? <Empty>{t("hr.emptyPeople")}</Empty> : (
+        {!sheet.data ? <Spinner /> : rows.length === 0 ? <Empty>{t("hr.emptyPeople")}</Empty> : (
           <div className="table-wrap"><table className="table hr-sheet">
             <thead><tr>
-              <th>{t("hr.employee")}</th><th className="right">{t("hr.salary")}</th><th className="right">+ {t("hr.kind.bonus")}</th>
-              <th className="right">− {t("hr.kind.deduction")}</th><th className="right">− {t("hr.kind.advance")}</th>
-              <th className="right">− {t("hr.paid")}</th><th className="right">{t("hr.due")}</th><th />
+              <th>{t("hr.employee")}</th><th className="right">{t("hr.salary")}</th><th className="right hide-md">+ {t("hr.kind.bonus")}</th>
+              <th className="right hide-md">− {t("hr.kind.deduction")}</th><th className="right">− {t("hr.kind.advance")}</th>
+              <th className="right hide-md">− {t("hr.paid")}</th><th className="right">{t("hr.due")}</th><th />
             </tr></thead>
             <tbody>
-              {sheet.data.rows.map((r) => {
+              {rows.map((r) => {
                 const due = Number(r.due);
+                const s = payShare(r);
                 return (
                   <tr key={r.employee_id}>
                     <td>
-                      <button className="link-btn nowrap" onClick={() => open(r.employee_id)}><b>{r.full_name}</b></button>
-                      <div className="small muted">{r.position ?? ""}{r.days_away ? ` · ${t("hr.awayDays", { n: r.days_away })}` : ""}</div>
+                      <button className="hr-person" onClick={() => open(r.employee_id)}>
+                        <Avatar name={r.full_name} size={34} />
+                        <span><b>{r.full_name}</b><small>{r.position ?? ""}{r.days_away ? ` · ${t("hr.awayDays", { n: r.days_away })}` : ""}</small></span>
+                      </button>
                     </td>
                     <td className="right nowrap">{fmtMoney(r.salary, r.currency)}</td>
-                    <td className="right nowrap pos">{Number(r.bonus) ? fmtMoney(r.bonus, r.currency) : "—"}</td>
-                    <td className="right nowrap neg">{Number(r.deduction) ? fmtMoney(r.deduction, r.currency) : "—"}</td>
+                    <td className="right nowrap pos hide-md">{Number(r.bonus) ? `+${fmtMoney(r.bonus, r.currency)}` : "—"}</td>
+                    <td className="right nowrap neg hide-md">{Number(r.deduction) ? `−${fmtMoney(r.deduction, r.currency)}` : "—"}</td>
                     <td className="right nowrap">{Number(r.advance) ? fmtMoney(r.advance, r.currency) : "—"}</td>
-                    <td className="right nowrap">{Number(r.paid) ? fmtMoney(r.paid, r.currency) : "—"}</td>
-                    <td className="right nowrap"><b className={due > 0 ? "" : "ok"}>{due > 0 ? fmtMoney(r.due, r.currency) : t("hr.settled")}</b></td>
+                    <td className="right nowrap hide-md">{Number(r.paid) ? fmtMoney(r.paid, r.currency) : "—"}</td>
+                    <td className="right nowrap hr-due-cell">
+                      {due > 0 ? <b>{fmtMoney(r.due, r.currency)}</b> : <span className="hr-done"><Icon name="check" size={14} /> {t("hr.settled")}</span>}
+                      <Progress share={s.share} tone={s.share >= 1 ? "ok" : undefined} />
+                    </td>
                     <td className="right nowrap">
                       {manage && (
-                        <>
-                          <button className="btn sm ghost" title={t("hr.addEntry")} onClick={() => setEntry({ row: r, kind: "advance" })}><Icon name="plus" size={14} /></button>{" "}
+                        <div className="hr-row-actions">
+                          <button className="icon-btn" title={t("hr.addEntry")} aria-label={t("hr.addEntry")} onClick={() => setEntry({ row: r, kind: "advance" })}><Icon name="plus" size={16} /></button>
                           {due > 0 && <button className="btn sm primary" onClick={() => pay(r)}>{t("hr.pay")}</button>}
-                        </>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -365,7 +426,23 @@ function PayrollTab({ employees, open }: { employees: Employee[]; open: (id: num
         <EntryForm employee={{ id: entry.row.employee_id, full_name: entry.row.full_name, currency: entry.row.currency }}
           kind={entry.kind} period={period} onClose={() => setEntry(null)} onSaved={() => { setEntry(null); sheet.reload(); }} />
       )}
-      {employees.length === 0 && null}
+      {payAll && (
+        <Modal title={t("hr.payAllTitle")} onClose={() => setPayAll(false)} footer={<>
+          <button className="btn" onClick={() => setPayAll(false)}>{t("common.cancel")}</button>
+          <button className="btn primary" onClick={async () => { setPayAll(false); await payEveryone(); }}>{t("hr.payAll", { n: owed.length })}</button>
+        </>}>
+          <div className="stack" style={{ gap: 8 }}>
+            {owed.map((r) => (
+              <div key={r.employee_id} className="row" style={{ gap: 10 }}>
+                <Avatar name={r.full_name} size={28} /><span className="grow">{r.full_name}</span><b>{fmtMoney(r.due, r.currency)}</b>
+              </div>
+            ))}
+            <div className="hr-payall-total">
+              {Object.entries(sheet.data?.totals ?? {}).map(([cur, x]) => <b key={cur}>{fmtMoney(x.due, cur)}</b>)}
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -377,23 +454,55 @@ function AbsencesTab({ employees, open }: { employees: Employee[]; open: (id: nu
   const [adding, setAdding] = useState(false);
   const name = (id: number) => employees.find((e) => e.id === id)?.full_name ?? `#${id}`;
   const now = today();
+  const items = list.data?.items ?? [];
+  const current = items.filter((a) => a.starts_on <= now && a.ends_on >= now);
+  const upcoming = items.filter((a) => a.starts_on > now).sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  const daysLeft = (d: string) => Math.round((new Date(`${d}T12:00:00`).getTime() - new Date(`${now}T12:00:00`).getTime()) / 86_400_000);
+  const Block = ({ a, soon }: { a: AbsenceRow; soon?: boolean }) => (
+    <button className={`card hr-away a-${a.kind}`} onClick={() => open(a.employee_id)}>
+      <Avatar name={name(a.employee_id)} size={40} />
+      <span className="grow">
+        <b>{name(a.employee_id)}</b>
+        <small><span className={`hr-kind a-${a.kind}`}>{t(`hr.abs.${a.kind}`)}</span> {fmtDate(a.starts_on)} — {fmtDate(a.ends_on)}</small>
+      </span>
+      <span className="hr-away-days">
+        <b>{soon ? daysLeft(a.starts_on) : daysLeft(a.ends_on) + 1}</b>
+        <small>{soon ? t("hr.startsIn") : t("hr.daysLeft")}</small>
+      </span>
+    </button>
+  );
   return (
     <>
-      {can("hr.manage") && (
-        <div className="row" style={{ marginBottom: 12 }}>
-          <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={15} /> {t("hr.addAbsence")}</button>
+      <div className="hr-toolbar">
+        <span className="grow" />
+        {can("hr.manage") && <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={15} /> {t("hr.addAbsence")}</button>}
+      </div>
+      {(current.length > 0 || upcoming.length > 0) && (
+        <div className="hr-away-grid">
+          {current.length > 0 && (
+            <div>
+              <h3 className="hr-h">{t("hr.awayNow")} <span className="count-chip">{current.length}</span></h3>
+              <div className="stack" style={{ gap: 8 }}>{current.map((a) => <Block key={a.id} a={a} />)}</div>
+            </div>
+          )}
+          {upcoming.length > 0 && (
+            <div>
+              <h3 className="hr-h">{t("hr.upcoming")} <span className="count-chip">{upcoming.length}</span></h3>
+              <div className="stack" style={{ gap: 8 }}>{upcoming.slice(0, 6).map((a) => <Block key={a.id} a={a} soon />)}</div>
+            </div>
+          )}
         </div>
       )}
       <div className="card">
-        {!list.data ? <Spinner /> : list.data.items.length === 0 ? <Empty>{t("hr.noAbsences")}</Empty> : (
+        {!list.data ? <Spinner /> : items.length === 0 ? <Empty>{t("hr.noAbsences")}</Empty> : (
           <div className="table-wrap"><table className="table">
-            <thead><tr><th>{t("hr.employee")}</th><th>{t("hr.absenceKind")}</th><th>{t("hr.from")}</th><th>{t("hr.to")}</th><th>{t("hr.daysCol")}</th></tr></thead>
+            <thead><tr><th>{t("hr.employee")}</th><th>{t("hr.absenceKind")}</th><th>{t("hr.from")}</th><th>{t("hr.to")}</th><th className="right">{t("hr.daysCol")}</th></tr></thead>
             <tbody>
-              {list.data.items.map((a) => (
+              {items.map((a) => (
                 <tr key={a.id} className={a.starts_on <= now && a.ends_on >= now ? "row-now" : ""}>
-                  <td><button className="link-btn" onClick={() => open(a.employee_id)}>{name(a.employee_id)}</button></td>
+                  <td><button className="hr-person" onClick={() => open(a.employee_id)}><Avatar name={name(a.employee_id)} size={30} /><span><b>{name(a.employee_id)}</b></span></button></td>
                   <td><span className={`hr-kind a-${a.kind}`}>{t(`hr.abs.${a.kind}`)}</span>{a.note && <div className="small muted">{a.note}</div>}</td>
-                  <td>{fmtDate(a.starts_on)}</td><td>{fmtDate(a.ends_on)}</td><td>{a.days}</td>
+                  <td>{fmtDate(a.starts_on)}</td><td>{fmtDate(a.ends_on)}</td><td className="right"><b>{a.days}</b></td>
                 </tr>
               ))}
             </tbody>
@@ -405,9 +514,51 @@ function AbsencesTab({ employees, open }: { employees: Employee[]; open: (id: nu
   );
 }
 
-export default function HrPage() {
+const STATUS_DOT: Record<string, string> = { working: "#10b981", vacation: "#3b82f6", sick: "#f43f5e", left: "#94a3b8", trip: "#f59e0b", unpaid: "#64748b", other: "#64748b" };
+
+function EmployeeCardTile({ e, row, onOpen }: { e: Employee; row?: SheetRow; onOpen: () => void }) {
   const { t } = useI18n();
-  const { can } = useAuth();
+  const tenure = useTenure();
+  const s = payShare(row);
+  const state = e.away ? e.away.kind : e.status;
+  const label = e.away ? `${t(`hr.abs.${e.away.kind}`)} · ${fmtDate(e.away.until)}` : t(`hr.status.${e.status}`);
+  return (
+    <button className={`card hr-tile${e.status === "left" ? " gone" : ""}`} onClick={onOpen}>
+      <div className="hr-tile-top">
+        <span className="hr-av"><Avatar name={e.full_name} size={48} /><i style={{ background: STATUS_DOT[state] ?? "#94a3b8" }} /></span>
+        <span className="hr-tile-name">
+          <b>{e.full_name}</b>
+          <small>{e.position ?? "—"}</small>
+        </span>
+      </div>
+      <div className="hr-tile-chips">
+        <span className="hr-status" style={{ color: STATUS_DOT[state], background: `${STATUS_DOT[state] ?? "#94a3b8"}1a` }}>{label}</span>
+        {e.department && <span className="hr-chip">{e.department}</span>}
+      </div>
+      <div className="hr-tile-salary">
+        <span className="small muted">{t("hr.salary")}</span>
+        <b>{Number(e.salary) ? fmtMoney(e.salary, e.currency) : "—"}</b>
+      </div>
+      {row && s.payable > 0 && (
+        <div className="hr-tile-pay">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span className="small muted">{t("hr.thisMonth")}</span>
+            <span className="small"><b>{fmtMoney(s.given, e.currency)}</b> / {fmtMoney(s.payable, e.currency)}</span>
+          </div>
+          <Progress share={s.share} tone={s.share >= 1 ? "ok" : undefined} />
+        </div>
+      )}
+      <div className="hr-tile-foot">
+        <span><Icon name="calendar" size={13} /> {tenure(e.hired_on) ?? "—"}</span>
+        {e.phone && <span><Icon name="phone" size={13} /> {e.phone}</span>}
+      </div>
+    </button>
+  );
+}
+
+export default function HrPage() {
+  const { t, lang } = useI18n();
+  const { can, settings } = useAuth();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as (typeof TABS)[number]) ?? "people";
@@ -415,74 +566,101 @@ export default function HrPage() {
   const dq = useDebounced(q);
   const [showLeft, setShowLeft] = useState(false);
   const list = useApi<{ items: Employee[]; payroll: Record<string, string> }>("/hr/employees", { q: dq, include_left: showLeft });
+  const month = useApi<Sheet>("/hr/payroll", { period: thisMonth() });
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
   const manage = can("hr.manage");
   const people = list.data?.items ?? [];
+  const active = people.filter((p) => p.status !== "left");
+  const away = active.filter((p) => p.away || p.status === "vacation" || p.status === "sick");
+  const rowBy = new Map((month.data?.rows ?? []).map((r) => [r.employee_id, r]));
+  const fund = list.data?.payroll ?? {};
+  const mainCur = Object.keys(fund).sort((a, b) => Number(fund[b]) - Number(fund[a]))[0] ?? settings?.default_currency ?? "TJS";
+  const due = month.data?.totals[mainCur]?.due;
+  const departments = [...new Set(active.map((p) => p.department).filter(Boolean))] as string[];
+  const [dept, setDept] = useState("");
+  const shown = dept ? people.filter((p) => p.department === dept) : people;
+  const reload = () => { list.reload(); month.reload(); };
   const importUsers = async () => {
     const r = await api.post<{ added: number }>("/hr/employees/import-users", {});
     toast(t("hr.imported", { n: r.added }));
-    list.reload();
+    reload();
   };
 
   return (
     <>
-      <div className="page-head">
+      <div className="hero hr-hero">
         <div className="grow">
-          <h1>HR</h1>
-          <div className="muted small">{t("hr.sub")}</div>
+          <div className="date"><Icon name="briefcase" size={14} /> HR · {monthLabel(thisMonth(), lang, "long")}</div>
+          <h1>{t("hr.heroTitle")}</h1>
+          <div className="sub">{t("hr.sub")}</div>
         </div>
-        {manage && tab === "people" && <button className="btn" onClick={importUsers}><Icon name="users" size={15} /> {t("hr.import")}</button>}
-        {manage && tab === "people" && <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> {t("hr.newEmployee")}</button>}
+        <div className="kpis">
+          <div className="kpi"><div className="n">{active.length}</div><div className="l">{t("hr.headcount")}</div></div>
+          <div className="kpi"><div className="n">{fund[mainCur] ? fmtMoney(fund[mainCur], mainCur) : "—"}</div><div className="l">{t("hr.fund")}</div></div>
+          <div className="kpi"><div className="n">{due !== undefined ? fmtMoney(due, mainCur) : "—"}</div><div className="l">{t("hr.toPay")} · {t("hr.thisMonth").toLowerCase()}</div></div>
+          <div className="kpi"><div className="n">{away.length}</div><div className="l">{t("hr.awayNow")}</div></div>
+        </div>
+        {manage && (
+          <div className="exp-hero-actions">
+            <button className="btn ghost-inv" onClick={importUsers}><Icon name="users" size={15} /> {t("hr.import")}</button>
+            <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> {t("hr.newEmployee")}</button>
+          </div>
+        )}
       </div>
-      <div className="seg" style={{ marginBottom: 14 }}>
+
+      <div className="seg hr-tabs">
         {TABS.map((k) => (
-          <button key={k} className={tab === k ? "on" : ""} onClick={() => setParams(k === "people" ? {} : { tab: k }, { replace: true })}>{t(`hr.tab.${k}`)}</button>
+          <button key={k} className={tab === k ? "on" : ""} onClick={() => setParams(k === "people" ? {} : { tab: k }, { replace: true })}>
+            <Icon name={k === "people" ? "users" : k === "payroll" ? "wallet" : "calendar"} size={14} /> {t(`hr.tab.${k}`)}
+          </button>
         ))}
       </div>
 
       {tab === "people" && (
         <>
-          <div className="row" style={{ gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+          <div className="hr-toolbar">
             <div className="search-box grow">
               <Icon name="search" size={16} />
               <input className="input" placeholder={t("hr.search")} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
+            {departments.length > 1 && (
+              <select className="input sm" value={dept} onChange={(e) => setDept(e.target.value)} aria-label={t("hr.department")} style={{ width: "auto" }}>
+                <option value="">{t("hr.allDepartments")}</option>
+                {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            )}
             <label className="check"><input type="checkbox" checked={showLeft} onChange={(e) => setShowLeft(e.target.checked)} /> {t("hr.showLeft")}</label>
           </div>
-          {list.data && Object.keys(list.data.payroll).length > 0 && (
-            <div className="grid grid-3" style={{ marginBottom: 12 }}>
-              {Object.entries(list.data.payroll).map(([cur, v]) => (
-                <div key={cur} className="card stat"><div className="label">{t("hr.fund")} · {cur}</div><div className="value" style={{ fontSize: 22 }}>{fmtMoney(v, cur)}</div></div>
-              ))}
-              <div className="card stat"><div className="label">{t("hr.headcount")}</div><div className="value">{people.filter((p) => p.status !== "left").length}</div></div>
+          {!list.data ? <Spinner /> : shown.length === 0 ? (
+            <div className="card hr-empty">
+              <span className="hr-empty-ico"><Icon name="briefcase" size={26} /></span>
+              <b>{t("hr.emptyTitle")}</b>
+              <span className="muted">{t("hr.emptyPeople")}</span>
+              {manage && (
+                <div className="row" style={{ gap: 8, justifyContent: "center" }}>
+                  <button className="btn" onClick={importUsers}><Icon name="users" size={15} /> {t("hr.import")}</button>
+                  <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={15} /> {t("hr.newEmployee")}</button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="hr-tiles">
+              {shown.map((e) => <EmployeeCardTile key={e.id} e={e} row={rowBy.get(e.id)} onOpen={() => setOpenId(e.id)} />)}
+              {manage && (
+                <button className="hr-tile-add" onClick={() => setAdding(true)}>
+                  <span><Icon name="plus" size={22} /></span>{t("hr.newEmployee")}
+                </button>
+              )}
             </div>
           )}
-          <div className="card">
-            {!list.data ? <Spinner /> : people.length === 0 ? <Empty>{t("hr.emptyPeople")}</Empty> : (
-              <div className="table-wrap"><table className="table">
-                <thead><tr><th>{t("hr.employee")}</th><th className="hide-md">{t("hr.department")}</th><th>{t("col.status")}</th><th className="right">{t("hr.salary")}</th><th className="hide-md">{t("hr.hiredOn")}</th></tr></thead>
-                <tbody>
-                  {people.map((e) => (
-                    <tr key={e.id} className="clickable" onClick={() => setOpenId(e.id)}>
-                      <td><div className="biz"><Avatar name={e.full_name} size={36} /><div><div className="title">{e.full_name}</div><div className="small muted">{e.position ?? "—"}</div></div></div></td>
-                      <td className="hide-md">{e.department ?? "—"}</td>
-                      <td><Badge tone={statusTone(e.away ? (e.away.kind === "sick" ? "sick" : "vacation") : e.status)}>{e.away ? t(`hr.abs.${e.away.kind}`) : t(`hr.status.${e.status}`)}</Badge></td>
-                      <td className="right nowrap"><b>{Number(e.salary) ? fmtMoney(e.salary, e.currency) : "—"}</b></td>
-                      <td className="hide-md">{fmtDate(e.hired_on)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table></div>
-            )}
-          </div>
         </>
       )}
-      {tab === "payroll" && <PayrollTab employees={people} open={setOpenId} />}
+      {tab === "payroll" && <PayrollTab open={setOpenId} />}
       {tab === "absences" && <AbsencesTab employees={people} open={setOpenId} />}
 
-      {adding && <EmployeeForm employee={null} onClose={() => setAdding(false)} onSaved={(e) => { setAdding(false); list.reload(); setOpenId(e.id); }} />}
-      {openId && <EmployeeView id={openId} employees={people} onClose={() => setOpenId(null)} onChanged={list.reload} />}
+      {adding && <EmployeeForm employee={null} onClose={() => setAdding(false)} onSaved={(e) => { setAdding(false); reload(); setOpenId(e.id); }} />}
+      {openId && <EmployeeView id={openId} employees={people} onClose={() => setOpenId(null)} onChanged={reload} />}
     </>
   );
 }

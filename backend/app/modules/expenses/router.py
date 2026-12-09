@@ -204,6 +204,36 @@ async def list_expenses(
     }
 
 
+@router.get("/trend")
+async def expense_trend(
+    months: int = Query(12, ge=1, le=36),
+    category_id: int | None = None,
+    _: Principal = Depends(require("expenses.view")),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Spending per month for the last `months` months, one series per currency."""
+    today = utcnow().date()
+    y, m = today.year, today.month
+    keys: list[str] = []
+    for i in range(months - 1, -1, -1):
+        mm = m - i
+        yy = y + (mm - 1) // 12
+        mm = (mm - 1) % 12 + 1
+        keys.append(f"{yy:04d}-{mm:02d}")
+    start = date(int(keys[0][:4]), int(keys[0][5:]), 1)
+    where = _filters(start, None, category_id, None, None)
+    month = func.to_char(Expense.spent_on, "YYYY-MM")
+    series: dict[str, list[str]] = {}
+    for key, cur, amount in (await session.execute(
+        select(month, Expense.currency, func.sum(Expense.amount)).where(*where).group_by(month, Expense.currency)
+    )).all():
+        if key not in keys:
+            continue
+        row = series.setdefault(cur, ["0.00"] * len(keys))
+        row[keys.index(key)] = f"{Decimal(amount):.2f}"
+    return {"months": keys, "series": dict(sorted(series.items()))}
+
+
 async def _category(session: AsyncSession, cat_id: int | None) -> None:
     if cat_id is None:
         return
