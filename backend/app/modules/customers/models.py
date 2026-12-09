@@ -131,6 +131,8 @@ class Payment(IdMixin, TimestampMixin, Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # "subscription" extends the paid period; "installation" is the one-off setup fee and never does.
     kind: Mapped[str] = mapped_column(String(16), default="subscription", server_default="subscription")
+    # the company card or cash desk the money went to (the primary one when nobody chose)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("payment_accounts.id", ondelete="SET NULL"), index=True)
 
 
 class CustomerContract(IdMixin, Base):

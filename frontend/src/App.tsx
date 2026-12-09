@@ -16,6 +16,7 @@ import LoginPage from "./pages/Login";
 import PaymentsPage from "./pages/Payments";
 import AnalyticsPage from "./pages/Analytics";
 import ChatsPage from "./pages/Chats";
+import AccountsPage from "./pages/Accounts";
 import ExpensesPage from "./pages/Expenses";
 import HrPage from "./pages/Hr";
 import ReportsPage from "./pages/Reports";
@@ -64,6 +65,7 @@ export default function App() {
         <Route path="support/:id" element={<Guard perm="support.view"><SupportDetailPage /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><ReportsPage /></Guard>} />
         <Route path="analytics" element={<Guard perm="reports.view"><AnalyticsPage /></Guard>} />
+        <Route path="accounts" element={<Guard perm="accounts.view"><AccountsPage /></Guard>} />
         <Route path="expenses" element={<Guard perm="expenses.view"><ExpensesPage /></Guard>} />
         <Route path="hr" element={<Guard perm="hr.view"><HrPage /></Guard>} />
         <Route path="chats" element={<ChatsPage />} />

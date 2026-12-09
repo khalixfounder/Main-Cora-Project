@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { api } from "../api";
+import { requisitesText, type Requisites } from "./paycard";
 import { fmtDateTime, TZ } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
@@ -484,6 +485,15 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
                     </button>
                     <button role="menuitem" disabled={!!file} onClick={() => { setMenu(false); setLocOpen(true); }}>
                       <span className="am-ico loc"><Icon name="pin" size={16} /></span>{t("chat.location")}
+                    </button>
+                    <button role="menuitem" onClick={async () => {
+                      setMenu(false);
+                      const r = await api.get<{ account: Requisites | null }>("/accounts/requisites");
+                      if (!r.account) { toast(t("acc.noPrimary")); return; }
+                      setText(requisitesText(r.account, t));
+                      area.current?.focus();
+                    }}>
+                      <span className="am-ico card"><Icon name="card" size={16} /></span>{t("acc.sendCard")}
                     </button>
                   </div>
                 )}

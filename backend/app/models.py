@@ -14,10 +14,11 @@ from app.modules.integrations.models import BotCommand, BotFile, BotMessage, Int
 from app.modules.notifications.models import Notification
 from app.modules.settings.models import SystemSetting
 from app.modules.support.models import SupportTicket
+from app.modules.accounts.models import AccountTransfer, PaymentAccount
 
 __all__ = [
     "Base", "AuditLog", "Permission", "RefreshToken", "Role", "RolePermission", "Team", "User", "UserRole",
     "Lead", "LeadEvent", "Pipeline", "PipelineStage", "Task", "Customer", "CustomerContract", "Payment", "Subscription", "Tariff",
     "Notification", "SystemSetting", "IntegrationEvent", "BotMessage", "BotCommand", "BotFile", "SupportTicket", "IntegrationAccount", "UserSession", "LoginAttempt", "LoginChallenge",
-    "StaffMessage", "Avatar", "Expense", "ExpenseCategory", "Employee", "PayrollEntry", "Absence",
+    "StaffMessage", "Avatar", "Expense", "ExpenseCategory", "Employee", "PayrollEntry", "Absence", "PaymentAccount", "AccountTransfer",
 ]

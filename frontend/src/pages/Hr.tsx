@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Avatar, CurrencySwitch } from "../components/installations";
+import { AccountSelect } from "../components/paycard";
 import { PhoneActions, PhoneInput } from "../components/phone";
 import { Badge, ConfirmDelete, Empty, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
 import { fmtDate, fmtMoney, monthLabel, toDateInput } from "../format";
@@ -110,11 +111,13 @@ function EntryForm({ employee, kind, period, onClose, onSaved }: {
   employee: { id: number; full_name: string; currency: string }; kind: string; period: string; onClose: () => void; onSaved: () => void;
 }) {
   const { t } = useI18n();
-  const [f, setF] = useState({ kind, period, amount: "", paid_on: today(), method: "cash", note: "" });
+  const [f, setF] = useState({ kind, period, amount: "", paid_on: today(), method: "cash", note: "", account_id: "" });
   const { busy, run } = useAction();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = await run(() => api.post(`/hr/employees/${employee.id}/entries`, { ...f, note: f.note || null }), t("common.saved"));
+    const ok = await run(() => api.post(`/hr/employees/${employee.id}/entries`, {
+      ...f, note: f.note || null, account_id: f.account_id ? Number(f.account_id) : null,
+    }), t("common.saved"));
     if (ok) onSaved();
   };
   return (
@@ -141,6 +144,7 @@ function EntryForm({ employee, kind, period, onClose, onSaved }: {
             </select>
           </Field>
         )}
+        {(f.kind === "advance" || f.kind === "salary") && <AccountSelect value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} />}
         <Field label={t("f.notes")} full><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         <p className="small muted" style={{ gridColumn: "1 / -1", margin: 0 }}>{t(`hr.kindHint.${f.kind}`)}</p>
       </form>
@@ -331,6 +335,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
   const { run } = useAction();
   const [entry, setEntry] = useState<{ row: SheetRow; kind: string } | null>(null);
   const [payAll, setPayAll] = useState(false);
+  const [payFrom, setPayFrom] = useState("");
   const manage = can("hr.manage");
   const rows = sheet.data?.rows ?? [];
   const owed = rows.filter((r) => Number(r.due) > 0);
@@ -338,7 +343,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
     if (await run(() => api.post("/hr/payroll/pay", { employee_id: r.employee_id, period }), t("hr.paidToast", { name: r.full_name }))) sheet.reload();
   };
   const payEveryone = async () => {
-    for (const r of owed) await api.post("/hr/payroll/pay", { employee_id: r.employee_id, period });
+    for (const r of owed) await api.post("/hr/payroll/pay", { employee_id: r.employee_id, period, account_id: payFrom ? Number(payFrom) : null });
     toast(t("hr.paidAll", { n: owed.length }));
     sheet.reload();
   };
@@ -437,6 +442,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
                 <Avatar name={r.full_name} size={28} /><span className="grow">{r.full_name}</span><b>{fmtMoney(r.due, r.currency)}</b>
               </div>
             ))}
+            <div className="form-grid" style={{ marginTop: 6 }}><AccountSelect value={payFrom} onChange={setPayFrom} full /></div>
             <div className="hr-payall-total">
               {Object.entries(sheet.data?.totals ?? {}).map(([cur, x]) => <b key={cur}>{fmtMoney(x.due, cur)}</b>)}
             </div>

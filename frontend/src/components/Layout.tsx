@@ -81,6 +81,7 @@ export function Layout() {
     {
       title: t("nav.group.finance"),
       items: [
+        { to: "/accounts", label: t("nav.accounts"), icon: "card", perm: "accounts.view" },
         { to: "/expenses", label: t("nav.expenses"), icon: "wallet", perm: "expenses.view" },
         { to: "/hr", label: t("nav.hr"), icon: "briefcase", perm: "hr.view" },
       ],
@@ -173,6 +174,7 @@ const QUICK: { to: string; label: string; icon: string; perm: string | string[] 
   { to: "/debtors", label: "nav.debtors", icon: "alert", perm: "customers.view" },
   { to: "/tasks", label: "nav.tasks", icon: "check", perm: "tasks.view" },
   { to: "/analytics", label: "nav.analytics", icon: "trend", perm: "reports.view" },
+  { to: "/accounts", label: "nav.accounts", icon: "card", perm: "accounts.view" },
   { to: "/expenses", label: "nav.expenses", icon: "wallet", perm: "expenses.view" },
   { to: "/hr", label: "nav.hr", icon: "briefcase", perm: "hr.view" },
 ];

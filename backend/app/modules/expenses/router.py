@@ -54,6 +54,7 @@ class ExpenseIn(BaseModel):
     method: Method = "cash"
     payee: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
+    account_id: int | None = None
 
 
 class ExpenseUpdate(BaseModel):
@@ -64,6 +65,7 @@ class ExpenseUpdate(BaseModel):
     method: Method | None = None
     payee: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
+    account_id: int | None = None
 
 
 DEFAULT_CATEGORIES = [
@@ -90,7 +92,7 @@ def _out(e: Expense) -> dict:
         "id": e.id, "spent_on": e.spent_on, "category_id": e.category_id, "amount": f"{Decimal(e.amount):.2f}",
         "currency": e.currency, "method": e.method, "payee": e.payee, "note": e.note,
         "receipt": files.link(e.receipt_key) if e.receipt_key else None,
-        "payroll": e.payroll_entry_id is not None, "created_by_id": e.created_by_id, "created_at": e.created_at,
+        "payroll": e.payroll_entry_id is not None, "account_id": e.account_id, "created_by_id": e.created_by_id, "created_at": e.created_at,
     }
 
 
@@ -248,7 +250,10 @@ async def _category(session: AsyncSession, cat_id: int | None) -> None:
 async def create_expense(data: ExpenseIn, principal: Principal = Depends(require("expenses.manage")),
                          session: AsyncSession = Depends(get_session)) -> dict:
     await _category(session, data.category_id)
-    e = Expense(**data.model_dump(), created_by_id=principal.id)
+    from app.modules.accounts.router import resolve_account
+
+    e = Expense(**data.model_dump(exclude={"account_id"}), created_by_id=principal.id,
+                account_id=await resolve_account(session, data.account_id))
     session.add(e)
     await session.flush()
     record(session, actor_id=principal.id, action="expense.create", entity=e, after=snapshot(e))
@@ -272,6 +277,10 @@ async def update_expense(exp_id: int, data: ExpenseUpdate, principal: Principal 
     changes = data.model_dump(exclude_unset=True)
     if "category_id" in changes:
         await _category(session, changes["category_id"])
+    if changes.get("account_id"):
+        from app.modules.accounts.router import resolve_account
+
+        changes["account_id"] = await resolve_account(session, changes["account_id"])
     before = snapshot(e)
     for k, v in changes.items():
         if v is None and k in ("spent_on", "amount", "currency", "method"):

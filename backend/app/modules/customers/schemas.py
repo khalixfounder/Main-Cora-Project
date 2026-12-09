@@ -188,6 +188,7 @@ class PaymentCreate(BaseModel):
     note: str | None = None
     confirm: bool = Field(default=False, description="Darhol tasdiqlash (payments.confirm kerak)")
     kind: PaymentKind = "subscription"
+    account_id: int | None = Field(default=None, description="Qaysi karta/kassaga tushdi; bo'sh bo'lsa, asosiy karta")
 
 
 class PaymentOut(ORMModel):
@@ -209,6 +210,7 @@ class PaymentOut(ORMModel):
     created_by_id: int | None
     created_at: datetime
     kind: str = "subscription"
+    account_id: int | None = None
     customer_name: str | None = None
 
 

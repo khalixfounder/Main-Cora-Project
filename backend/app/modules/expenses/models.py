@@ -29,6 +29,7 @@ class Expense(IdMixin, TimestampMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(String(3), default="TJS")
     method: Mapped[str] = mapped_column(String(16), default="cash")  # cash | card | transfer
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("payment_accounts.id", ondelete="SET NULL"), index=True)
     payee: Mapped[str | None] = mapped_column(String(200))
     note: Mapped[str | None] = mapped_column(Text)
     receipt_key: Mapped[str | None] = mapped_column(String(32))  # a stored file (bot_files)

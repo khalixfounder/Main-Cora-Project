@@ -41,6 +41,8 @@ PERMISSIONS: dict[str, str] = {
     "expenses.manage": "Xarajat kiritish va tahrirlash",
     "hr.view": "HR: xodimlar, oyliklar va ta'tillarni ko'rish",
     "hr.manage": "HR: oylik, avans, mukofot, jarima va ta'tillarni kiritish",
+    "accounts.view": "Kartalar va kassa: qoldiq va harakatlarni ko'rish",
+    "accounts.manage": "Kartalar va kassa: qo'shish, tahrirlash, pul o'tkazish",
     # M10 / M11
     "reports.view": "Hisobotlarni ko'rish",
     "export.data": "Ma'lumotni eksport qilish",
@@ -112,6 +114,7 @@ DEFAULT_ROLES: dict[str, dict] = {
             "customers.view": "all", "payments.view": "all", "payments.create": "all",
             "payments.confirm": "all", "tariffs.manage": "all", "reports.view": "all",
             "users.view": "all", "expenses.view": "all", "expenses.manage": "all", "hr.view": "all",
+            "accounts.view": "all", "accounts.manage": "all",
         },
     },
     "viewer": {

@@ -658,7 +658,10 @@ async def create_payment(
     customer = await service.get_customer_scoped(session, principal, customer_id, "payments.create")
     if data.tariff_id is not None:
         await service.get_tariff(session, data.tariff_id)
+    from app.modules.accounts.router import resolve_account
+
     payload = data.model_dump(exclude={"confirm", "bonus_months"})
+    payload["account_id"] = await resolve_account(session, data.account_id)
     payload["currency"] = payload["currency"] or await get_value(session, "default_currency")
     if data.kind == "installation":  # a setup fee has no tariff or months
         payload["tariff_id"], payload["months"] = None, None

@@ -1720,3 +1720,80 @@ img.avatar.photo { object-fit: cover; background: #eef2f7; display: inline-block
 @media (max-width: 640px) { .hr-hero .kpis { gap: 18px; } .hr-sum-value { font-size: 24px; } }
 .hr-toolbar .grow, .hr-head .grow, .exp-filters .grow { flex: 1; }
 .hr-abs .grow { flex: 1; }
+
+/* ------------------------------------------------------------------ cards & cash (premium) */
+.acc-hero { align-items: flex-end; }
+.acc-hero .acc-in { color: #8ff0c4; }
+.acc-hero .acc-out { color: #ffc2cc; }
+.acc-banner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px; border-radius: 14px; background: #fff8e6; border: 1px solid #f6dfa6; color: #7a5300; font-size: 14px; }
+.acc-banner .grow { flex: 1; }
+.acc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; margin-bottom: 20px; }
+.bank-card { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 1.586; width: 100%; padding: 20px 22px; border: 0; border-radius: 18px; color: #fff; text-align: left; font: inherit; box-shadow: 0 14px 34px rgba(12, 31, 61, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.08); transition: transform 0.2s, box-shadow 0.2s; }
+button.bank-card { cursor: pointer; }
+button.bank-card:hover { transform: translateY(-3px) rotate(-0.3deg); box-shadow: 0 22px 44px rgba(12, 31, 61, 0.3); }
+.bank-card.selected { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1d6fd1, 0 22px 44px rgba(12, 31, 61, 0.3); }
+.bank-card.closed { filter: grayscale(0.9); opacity: 0.6; }
+.bc-shine { position: absolute; inset: 0; pointer-events: none; background:
+  radial-gradient(120% 80% at 110% -10%, rgba(255, 255, 255, 0.28) 0%, transparent 45%),
+  radial-gradient(60% 60% at -10% 120%, rgba(255, 255, 255, 0.12) 0%, transparent 60%); }
+.bank-card::after { content: ""; position: absolute; right: -40px; bottom: -60px; width: 200px; height: 200px; border-radius: 50%; border: 28px solid rgba(255, 255, 255, 0.06); pointer-events: none; }
+.bc-top, .bc-mid, .bc-bottom { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; }
+.bc-top { justify-content: space-between; }
+.bc-name { font-weight: 700; font-size: 15px; letter-spacing: 0.01em; opacity: 0.95; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-primary { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 20px; background: rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.bc-mid { gap: 14px; }
+.bc-chip { width: 42px; height: 32px; border-radius: 7px; flex: none; background: linear-gradient(135deg, #f8e7a6 0%, #d8b65c 45%, #f3dc8f 60%, #b8913a 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); position: relative; }
+.bc-chip::before { content: ""; position: absolute; inset: 7px 9px; border: 1px solid rgba(0, 0, 0, 0.22); border-radius: 4px; }
+.bc-kind { width: 42px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, 0.16); flex: none; }
+.bc-number { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 19px; letter-spacing: 0.12em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); white-space: nowrap; }
+.bc-bottom { justify-content: space-between; align-items: flex-end; }
+.bc-holder { display: flex; flex-direction: column; min-width: 0; }
+.bc-holder small { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.7; }
+.bc-holder b { font-size: 17px; font-weight: 750; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-holder em { font-style: normal; font-size: 12px; opacity: 0.8; margin-top: 1px; }
+.bc-brand { font-weight: 900; font-size: 17px; letter-spacing: 0.04em; font-style: italic; opacity: 0.95; white-space: nowrap; }
+.bc-brand.b-visa { font-size: 22px; letter-spacing: 0.02em; }
+.bc-brand.b-mc { font-style: normal; font-size: 13px; }
+.bank-card-add { aspect-ratio: 1.586; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 2px dashed var(--border-2); border-radius: 18px; background: transparent; color: var(--muted); font: inherit; font-weight: 650; cursor: pointer; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.bank-card-add:hover { border-color: var(--accent); color: var(--accent); background: #f4f8fe; }
+.bank-card-add span { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: #eef3fb; }
+.acc-detail { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.acc-side { padding: 20px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 84px; }
+.acc-side h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acc-star { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: #fff4d6; color: #a66b00; }
+.acc-number { display: flex; align-items: center; gap: 4px; padding: 10px 12px; border-radius: 12px; background: #f4f7fc; }
+.acc-number .mono { flex: 1; font-size: 16px; letter-spacing: 0.1em; font-weight: 600; }
+.acc-number .icon-btn:hover { background: #e4edfa; color: var(--accent); }
+.acc-holder small, .acc-balances small, .acc-month small { display: block; font-size: 12px; color: var(--muted); }
+.acc-holder b { letter-spacing: 0.03em; }
+.acc-balances { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, #f1f6fe 0%, #f7fbff 60%, #eefaf6 100%); border: 1px solid #e3ecf8; }
+.acc-balances b { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.acc-month { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.acc-month b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.acc-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acc-ledger { padding: 6px 0; min-width: 0; }
+.acc-ledger-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 14px 20px 6px; }
+.acc-move { display: flex; align-items: center; gap: 14px; padding: 10px 20px; transition: background 0.15s; }
+.acc-move:hover { background: #f7f9fd; }
+.acc-move-ico { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; flex: none; }
+.acc-move.in .acc-move-ico { background: #e3f7ef; color: #0b8a5e; }
+.acc-move.out .acc-move-ico { background: #fdecef; color: #d43a4f; }
+.acc-move.t-transfer .acc-move-ico { background: #e8f0fe; color: #2563eb; }
+.acc-move-main { flex: 1; min-width: 0; }
+.acc-move-title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-move-title a { color: inherit; }
+.acc-move-title a:hover { color: var(--accent); }
+.acc-move-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.acc-move-right { display: flex; flex-direction: column; align-items: flex-end; }
+.acc-move-right b { font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-move-right small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.acc-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; color: var(--muted); text-align: center; }
+.acc-empty span { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: #eef3fb; color: var(--accent); }
+.acc-form-wrap { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+.acc-preview { position: sticky; top: 0; }
+.acc-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.acc-color { width: 34px; height: 34px; border-radius: 10px; border: 0; cursor: pointer; color: #fff; font-weight: 800; font-size: 12px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1); }
+.acc-color.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
+.am-ico.card { background: #c98a04; }
+@media (max-width: 1000px) { .acc-detail, .acc-form-wrap { grid-template-columns: 1fr; } .acc-side { position: static; } .acc-preview { position: static; max-width: 340px; } }
+@media (max-width: 640px) { .bc-number { font-size: 16px; } .acc-move { padding: 10px 14px; gap: 10px; } }

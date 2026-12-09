@@ -79,6 +79,7 @@ class EntryIn(BaseModel):
     paid_on: date | None = None
     method: Method = "cash"
     note: str | None = Field(default=None, max_length=1000)
+    account_id: int | None = None
 
     _period = field_validator("period")(classmethod(lambda cls, v: _valid_period(v)))
 
@@ -88,6 +89,7 @@ class PayIn(BaseModel):
     period: str
     method: Method = "cash"
     paid_on: date | None = None
+    account_id: int | None = None
 
     _period = field_validator("period")(classmethod(lambda cls, v: _valid_period(v)))
 
@@ -254,13 +256,17 @@ async def _payroll_category(session: AsyncSession) -> int | None:
 
 
 async def _add_entry(session: AsyncSession, principal: Principal, e: Employee, kind: str, period: str,
-                     amount: Decimal, paid_on: date, method: str, note: str | None) -> PayrollEntry:
+                     amount: Decimal, paid_on: date, method: str, note: str | None,
+                     account_id: int | None = None) -> PayrollEntry:
     x = PayrollEntry(employee_id=e.id, period=period, kind=kind, amount=amount, currency=e.currency,
                      paid_on=paid_on, method=method, note=note, created_by_id=principal.id)
     session.add(x)
     await session.flush()
     if kind in CASH_KINDS:
+        from app.modules.accounts.router import resolve_account
+
         session.add(Expense(
+            account_id=await resolve_account(session, account_id),
             spent_on=paid_on, category_id=await _payroll_category(session), amount=amount, currency=e.currency,
             method=method, payee=e.full_name, note=f"{KIND_NOTE[kind]} · {period}" + (f" · {note}" if note else ""),
             payroll_entry_id=x.id, created_by_id=principal.id))
@@ -273,7 +279,7 @@ async def add_entry(emp_id: int, data: EntryIn, principal: Principal = Depends(r
                     session: AsyncSession = Depends(get_session)) -> dict:
     e = await _employee(session, emp_id)
     x = await _add_entry(session, principal, e, data.kind, data.period, data.amount, data.paid_on or date.today(),
-                         data.method, data.note)
+                         data.method, data.note, data.account_id)
     await session.commit()
     return _entry_out(x)
 
@@ -346,7 +352,8 @@ async def pay_salary(data: PayIn, principal: Principal = Depends(require("hr.man
     due = Decimal(row["due"]) if row else Decimal(0)
     if due <= 0:
         raise BusinessRuleError("Nothing is due for this month", code="hr_nothing_due")
-    x = await _add_entry(session, principal, e, "salary", data.period, due, data.paid_on or date.today(), data.method, None)
+    x = await _add_entry(session, principal, e, "salary", data.period, due, data.paid_on or date.today(), data.method, None,
+                         data.account_id)
     await session.commit()
     return _entry_out(x)
 

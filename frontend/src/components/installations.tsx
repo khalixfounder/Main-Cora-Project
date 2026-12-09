@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { RegionFields } from "./region";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { AccountSelect } from "./paycard";
 import { useAuth } from "../auth";
 import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, productLabel, regionLabel, toDateInput } from "../format";
 import { useI18n } from "../i18n";
@@ -222,6 +223,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   const [url, setUrl] = useState("");
   const [note, setNote] = useState("");
   const [confirm, setConfirm] = useState(can("payments.confirm"));
+  const [account, setAccount] = useState("");
   const { busy, run } = useAction();
 
   const plan = plans.find((p) => p.id === tariffId) ?? null;
@@ -265,6 +267,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           payment_url: url || null,
           note: note || null,
           confirm,
+          account_id: account ? Number(account) : null,
         }),
       confirm ? t("pay.accepted") : t("pay.pendingSaved"),
     );
@@ -339,7 +342,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
             <Field label={t("pay.link")}>
               <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
             </Field>
-          ) : <div />}
+          ) : <AccountSelect value={account} onChange={setAccount} />}
           <Field label={t("f.notes")} full>
             <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>

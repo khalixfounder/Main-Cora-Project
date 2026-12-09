@@ -3,6 +3,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { CurrencySwitch } from "../components/installations";
 import { ColumnChart, compact } from "../components/charts";
+import { AccountSelect } from "../components/paycard";
 import { ConfirmDelete, Empty, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
 import { CURRENCIES, dayLabel as dayName, fmtMoney, monthLabel, toDateInput } from "../format";
 import { useApi, useDebounced } from "../hooks";
@@ -13,6 +14,7 @@ export type ExpenseCategory = { id: number; name: string; code: string | null; c
 type Expense = {
   id: number; spent_on: string; category_id: number | null; amount: string; currency: string; method: string;
   payee: string | null; note: string | null; receipt: string | null; payroll: boolean; created_by_id: number | null;
+  account_id: number | null;
 };
 type ExpenseList = {
   items: Expense[]; total: number; totals: Record<string, string>;
@@ -50,6 +52,7 @@ function ExpenseModal({ expense, cats, onClose, onSaved }: {
     method: expense?.method ?? "cash",
     payee: expense?.payee ?? "",
     note: expense?.note ?? "",
+    account_id: expense?.account_id ? String(expense.account_id) : "",
   });
   const [file, setFile] = useState<File | null>(null);
   const { busy, run } = useAction();
@@ -57,7 +60,8 @@ function ExpenseModal({ expense, cats, onClose, onSaved }: {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const body = { ...f, category_id: f.category_id ? Number(f.category_id) : null, payee: f.payee || null, note: f.note || null };
+    const body = { ...f, category_id: f.category_id ? Number(f.category_id) : null, payee: f.payee || null, note: f.note || null,
+      account_id: f.account_id ? Number(f.account_id) : null };
     const saved = await run(async () => {
       const x = expense ? await api.patch<Expense>(`/expenses/${expense.id}`, body) : await api.post<Expense>("/expenses", body);
       if (file) {
@@ -100,6 +104,7 @@ function ExpenseModal({ expense, cats, onClose, onSaved }: {
             {METHODS.map((m) => <option key={m} value={m}>{t(`exp.method.${m}`)}</option>)}
           </select>
         </Field>
+        <AccountSelect value={f.account_id} onChange={(v) => setF({ ...f, account_id: v })} full />
         <Field label={t("f.notes")} full>
           <textarea className="input" rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
         </Field>
