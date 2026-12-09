@@ -222,11 +222,16 @@ async def test_installation_trial_runs_from_install_day(client, admin):
 async def test_nine_month_payment_after_trial(client, admin):
     _, h = admin
     nine = next(t for t in (await client.get("/tariffs", headers=h)).json() if t["months"] == 9)
-    c = (await client.post("/customers", json={"business_name": "G"}, headers=h)).json()
-    await client.post(
+    # prices are set once in Settings; the payment takes them from there
+    r = await client.patch(f"/tariffs/{nine['id']}", json={"prices": {"UZS": "2700000"}, "price": "2700000", "currency": "UZS"},
+                           headers=h)
+    assert r.status_code == 200, r.text
+    c = (await client.post("/customers", json={"business_name": "G", "currency": "UZS"}, headers=h)).json()
+    r = await client.post(
         f"/customers/{c['id']}/payments",
-        json={"amount": "2700000", "tariff_id": nine["id"], "confirm": True}, headers=h,
+        json={"amount": "2700000", "currency": "UZS", "tariff_id": nine["id"], "confirm": True}, headers=h,
     )
+    assert r.status_code == 201, r.text
     c2 = (await client.get(f"/customers/{c['id']}", headers=h)).json()
     assert c2["tariff_id"] == nine["id"]
     assert (_dt(c2["next_payment_at"]) - _dt(c["next_payment_at"])).days in range(272, 277)
@@ -342,9 +347,9 @@ async def test_tariff_bonus_months_extend_the_period(client, admin):
                if not x["is_trial"])
     assert sub["months"] == 6 and sub["bonus_months"] == 2
     assert _dt(sub["ends_at"]).month == 9  # 6 paid + 2 free months from January 10
-    # a custom number of months gets no bonus
+    # without a plan (bare months over the API) there is no plan bonus
     p2 = (await client.post(f"/customers/{c['id']}/payments", json={
-        "amount": "200", "tariff_id": tariff["id"], "months": 1, "confirm": True}, headers=h)).json()
+        "amount": "200", "months": 1, "confirm": True}, headers=h)).json()
     assert p2["bonus_months"] == 0
     report = (await client.get("/reports/subscriptions?month=2026-01", headers=h)).json()
     assert report["bonus_months"] == 2 and report["bonus_payments"] == 1
@@ -379,7 +384,7 @@ async def test_last_superadmin_and_plain_admin_limits(client, admin, sales):
     assert r.status_code == 403
 
 
-async def test_bonus_months_chosen_in_the_payment_dialog(client, admin):
+async def test_plan_price_and_bonus_come_from_settings_only(client, admin):
     _, h = admin
     tariff = (await client.post("/tariffs", json={"name": "3 oy", "months": 3, "bonus_months": 1, "price": "300"},
                                 headers=h)).json()
@@ -387,13 +392,46 @@ async def test_bonus_months_chosen_in_the_payment_dialog(client, admin):
                                                "tariff_id": tariff["id"]}, headers=h)).json()
     paid_at = "2026-01-10T09:00:00+00:00"
     await client.patch(f"/customers/{c['id']}", json={"next_payment_at": paid_at}, headers=h)
+    # a typed amount, months or bonus cannot change the plan: 300, 3 months, +1 free
     p = (await client.post(f"/customers/{c['id']}/payments", json={
-        "amount": "300", "tariff_id": tariff["id"], "paid_at": paid_at, "bonus_months": 2, "confirm": True},
-        headers=h)).json()
-    assert p["months"] == 3 and p["bonus_months"] == 2
+        "amount": "5", "currency": tariff["currency"], "tariff_id": tariff["id"], "months": 12, "paid_at": paid_at,
+        "bonus_months": 9, "confirm": True}, headers=h)).json()
+    assert float(p["amount"]) == 300 and p["months"] == 3 and p["bonus_months"] == 1
     cust = (await client.get(f"/customers/{c['id']}", headers=h)).json()
-    assert _dt(cust["next_payment_at"]).month == 6  # January 10 + 3 paid + 2 free
-    # 0 by hand switches the tariff's own bonus off
-    p2 = (await client.post(f"/customers/{c['id']}/payments", json={
-        "amount": "300", "tariff_id": tariff["id"], "bonus_months": 0, "confirm": True}, headers=h)).json()
-    assert p2["bonus_months"] == 0
+    assert _dt(cust["next_payment_at"]).month == 5  # January 10 + 3 paid + 1 free
+    # no price in that currency: refused, set it in Settings first
+    other = "USD" if tariff["currency"] != "USD" else "UZS"
+    r = await client.post(f"/customers/{c['id']}/payments", json={
+        "amount": "10", "currency": other, "tariff_id": tariff["id"]}, headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "tariff_no_price"
+
+
+async def test_extra_staff_accounts_cost_more(client, admin):
+    _, h = admin
+    t3 = (await client.post("/tariffs", json={"name": "3 oy", "months": 3, "bonus_months": 1,
+                                             "prices": {"TJS": "900", "UZS": "900000"}, "price": "900", "currency": "TJS"},
+                            headers=h)).json()
+    c = (await client.post("/customers", json={"business_name": "Ko'p xodim", "currency": "TJS", "users_count": 3},
+                           headers=h)).json()
+    assert c["users_count"] == 3
+    # 3 staff: the plan's own price
+    prices = (await client.get(f"/customers/{c['id']}/plan-prices", params={"currency": "TJS"}, headers=h)).json()
+    mine = next(x for x in prices if x["tariff_id"] == t3["id"])
+    assert float(mine["total"]) == 900 and mine["extra_users"] == 0
+    # 5 staff, no fee set: 2 extra x (900 / 3 months / 3 staff = 100 a month) x 3 paid months = +600
+    await client.patch(f"/customers/{c['id']}", json={"users_count": 5}, headers=h)
+    mine = next(x for x in (await client.get(f"/customers/{c['id']}/plan-prices", params={"currency": "TJS"}, headers=h)).json()
+                if x["tariff_id"] == t3["id"])
+    assert float(mine["per_user_month"]) == 100 and float(mine["extra"]) == 600 and float(mine["total"]) == 1500
+    # a fee set in Settings wins: 2 x 50 x 3 = +300; the payment takes exactly that
+    assert (await client.put("/settings/extra_user_prices", json={"value": {"TJS": "50", "UZS": ""}}, headers=h)).status_code == 200
+    p = (await client.post(f"/customers/{c['id']}/payments", json={"amount": "1", "currency": "TJS", "tariff_id": t3["id"]},
+                           headers=h)).json()
+    assert float(p["amount"]) == 1200 and p["months"] == 3
+    # the number of staff covered by the price is a setting too
+    await client.put("/settings/users_included", json={"value": 5}, headers=h)
+    mine = next(x for x in (await client.get(f"/customers/{c['id']}/plan-prices", params={"currency": "TJS"}, headers=h)).json()
+                if x["tariff_id"] == t3["id"])
+    assert float(mine["total"]) == 900
+    bad = await client.put("/settings/extra_user_prices", json={"value": {"TJS": "-5"}}, headers=h)
+    assert bad.status_code == 422

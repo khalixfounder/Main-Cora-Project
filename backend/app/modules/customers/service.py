@@ -17,6 +17,32 @@ from app.modules.settings.service import get_value
 ACTIVE_BILLING = ("trial", "active")
 
 
+async def plan_amount(session: AsyncSession, tariff: Tariff | None, currency: str | None,
+                      users: int | None) -> dict | None:
+    """What a plan costs this customer: the plan's price covers `users_included` staff accounts;
+    each one above adds a monthly fee (set in Settings, else the plan's per-user share) for every paid month.
+    Free bonus months never cost extra. None when the plan has no price in this currency."""
+    base = price_in(tariff, currency)
+    if base is None:
+        return None
+    included = int(await get_value(session, "users_included") or 0)
+    extra_users = max(0, (users or 0) - included) if included else 0
+    set_price = (await get_value(session, "extra_user_prices") or {}).get(currency)
+    months = max(1, tariff.months or 1)
+    if set_price not in (None, ""):
+        per_user = Decimal(str(set_price))
+        auto = False
+    else:
+        per_user = (base / months / included) if included else Decimal(0)
+        auto = True
+    per_user = per_user.quantize(Decimal("0.01"))
+    extra = (per_user * extra_users * months).quantize(Decimal("0.01"))
+    return {"tariff_id": tariff.id, "months": months, "bonus_months": tariff.bonus_months or 0,
+            "base": base.quantize(Decimal("0.01")), "users": users or 0, "users_included": included,
+            "extra_users": extra_users, "per_user_month": per_user, "per_user_auto": auto,
+            "extra": extra, "total": (base + extra).quantize(Decimal("0.01")), "currency": currency}
+
+
 def price_in(tariff: Tariff | None, currency: str | None) -> Decimal | None:
     """Tariff price in `currency`: the per-currency price, else the base price if it is that currency."""
     if tariff is None or not currency:

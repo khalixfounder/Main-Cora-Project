@@ -337,3 +337,14 @@ textarea.input { resize: vertical; min-height: 72px; }
 .hr-abs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
 .hr-sheet td, .hr-sheet th { font-variant-numeric: tabular-nums; }
 tr.row-now td { background: var(--warning-50); }
+
+/* fixed plan price in the payment modal */
+.amount-locked { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--accent-50); }
+.amount-locked b { font-size:18px; }
+.amount-locked span { font-size:12px; color:var(--muted); display:inline-flex; align-items:center; gap:4px; }
+.plan.no-price { opacity:.55; }
+.plan.no-price .p { color:var(--danger, #dc2626); font-size:12px; }
+.users-breakdown { margin-top:6px; font-size:12.5px; padding:7px 10px; border-radius:8px; background:#fff7ed; color:#9a3412; }
+.users-breakdown.soft { background:transparent; color:var(--muted); padding:2px 0; }
+.st-users-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; align-items:end; margin:10px 0 8px; }
+.tf-users { font-size:11.5px; color:var(--muted); display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }

@@ -204,6 +204,7 @@ export default function InstallationDetailPage() {
               <dt>{t("inst.tariff")}</dt><dd>{tariffName(c.tariff_id)}</dd>
               <dt>{t("f.installedAt")}</dt><dd>{fmtDate(c.installed_at)}</dd>
               <dt>{t("f.installedBy")}</dt><dd>{userName(c.installed_by_id)}</dd>
+              <dt>{t("f.users")}</dt><dd>{c.users_count ?? "—"}</dd>
               <dt>{t("f.devices")}</dt><dd>{c.devices_count ?? "—"}</dd>
               <dt>{t("f.branches")}</dt><dd>{c.branches_count ?? "—"}</dd>
               <dt>{t("col.responsible")}</dt><dd>{userName(c.attached_user_id)}</dd>

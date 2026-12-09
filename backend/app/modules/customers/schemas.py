@@ -82,6 +82,7 @@ class CustomerBase(BaseModel):
     installed_at: datetime | None = None
     installed_by_id: int | None = None
     devices_count: int | None = Field(default=None, ge=0, le=10000)
+    users_count: int | None = Field(default=None, ge=0, le=10000)
     branches_count: int | None = Field(default=None, ge=0, le=10000)
 
 
@@ -138,6 +139,7 @@ class CustomerOut(ORMModel):
     installed_at: datetime | None
     installed_by_id: int | None
     devices_count: int | None
+    users_count: int | None = None
     branches_count: int | None
     archived_at: datetime | None
     created_at: datetime

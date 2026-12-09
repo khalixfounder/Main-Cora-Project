@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { RegionFields } from "./region";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { AccountSelect } from "./paycard";
 import { useAuth } from "../auth";
-import { MoneyInput } from "./money";
 import { PayLinksModal } from "./paylinks";
 import { FilePick } from "./filepick";
 import { CURRENCIES, daysLabel, GATEWAY_KEYS, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, productLabel, regionLabel, toDateInput } from "../format";
@@ -37,7 +36,7 @@ type FormState = Record<string, string>;
 
 const FIELDS = [
   "business_name", "owner_name", "phone", "region", "address", "business_type", "product",
-  "devices_count", "branches_count", "attached_user_id", "installed_by_id", "bito_id", "tg_id", "notes", "currency",
+  "devices_count", "users_count", "branches_count", "attached_user_id", "installed_by_id", "bito_id", "tg_id", "notes", "currency",
 ] as const;
 
 function toForm(c?: Customer): FormState {
@@ -51,7 +50,7 @@ function toForm(c?: Customer): FormState {
   return f;
 }
 
-const NUMERIC = new Set(["devices_count", "branches_count", "attached_user_id", "installed_by_id", "tg_id"]);
+const NUMERIC = new Set(["devices_count", "users_count", "branches_count", "attached_user_id", "installed_by_id", "tg_id"]);
 
 function toPayload(f: FormState): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -159,6 +158,9 @@ export function InstallationForm({ customer, onClose, onSaved }: {
             <input className="input" type="date" value={f.next_payment_at} onChange={set("next_payment_at")} />
           </Field>
         )}
+        <Field label={t("f.users")} hint={t("f.users.hint", { n: settings?.users_included ?? 3 })}>
+          <input className="input" type="number" min={0} value={f.users_count} onChange={set("users_count")} />
+        </Field>
         <Field label={t("f.devices")}>
           <input className="input" type="number" min={0} value={f.devices_count} onChange={set("devices_count")} />
         </Field>
@@ -210,6 +212,12 @@ function addMonths(d: Date, months: number): Date {
   return r;
 }
 
+type PlanCost = {
+  tariff_id: number; months: number; bonus_months: number; total: string | number | null; currency: string;
+  base?: string | number; users?: number; users_included?: number; extra_users?: number;
+  per_user_month?: string | number; per_user_auto?: boolean; extra?: string | number;
+};
+
 export function PaymentModal({ customer, onClose, onSaved }: {
   customer: Customer; onClose: () => void; onSaved: (p: Payment) => void;
 }) {
@@ -220,8 +228,6 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   const { settings } = useAuth();
   const [tariffId, setTariffId] = useState<number | null>(customer.tariff_id);
   const [currency, setCurrency] = useState<string>(customer.currency || settings?.default_currency || "TJS");
-  const [amount, setAmount] = useState("");
-  const [amountTouched, setAmountTouched] = useState(false);
   const [provider, setProvider] = useState("manual");
   const [paidAt, setPaidAt] = useState(toDateInput(new Date().toISOString()));
   const [url, setUrl] = useState("");
@@ -236,23 +242,21 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   const confirmNow = confirm && !viaGateway;
 
   const plan = plans.find((p) => p.id === tariffId) ?? null;
-  // Free months on top of the paid ones: the tariff's own to start with, changed with − / + on the card.
-  const [bonus, setBonus] = useState<number | null>(null);
-  const bonusNow = bonus ?? plan?.bonus_months ?? 0;
-  const setBonusSafe = (n: number) => setBonus(Math.max(0, Math.min(36, Math.round(n) || 0)));
-
-  // Fill the amount from the tariff in the chosen currency until the user types their own.
-  useEffect(() => {
-    if (amountTouched) return;
-    const p = priceIn(plan, currency);
-    setAmount(p === null ? "" : String(p));
-  }, [plan, currency, amountTouched]);
-
-  const pick = (tr: Tariff) => {
-    if (tr.id !== tariffId) setBonus(null);
-    setTariffId(tr.id);
-    setAmountTouched(false);
+  // Price, period and free months are set once in Settings > Plans; here they are only shown.
+  // The server adds the fee for staff accounts above the plan's included number.
+  const costs = useApi<PlanCost[]>(`/customers/${customer.id}/plan-prices`, { currency });
+  const costOf = (id: number | undefined) => (costs.data ?? []).find((c) => c.tariff_id === id);
+  const cost = costOf(plan?.id);
+  const bonusNow = plan?.bonus_months ?? 0;
+  const priceOf = (tr: Tariff | null) => {
+    if (!tr) return null;
+    const c = costOf(tr.id);
+    if (c) return c.total === null ? null : Number(c.total);
+    return costs.data ? null : priceIn(tr, currency);
   };
+  const price = priceOf(plan);
+  const amount = price === null ? "" : String(price);
+  const pick = (tr: Tariff) => setTariffId(tr.id);
 
   const newDue = useMemo(() => {
     if (!plan || !paidAt) return null;
@@ -270,7 +274,6 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           amount,
           currency,
           tariff_id: tariffId,
-          bonus_months: bonusNow,
           provider,
           paid_at: fromDateInput(paidAt),
           payment_url: url || null,
@@ -305,46 +308,53 @@ export function PaymentModal({ customer, onClose, onSaved }: {
       <form id="payment-form" className="stack" onSubmit={submit}>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <div className="field"><span>{t("pay.currency")}</span></div>
-          <CurrencySwitch value={currency} onChange={(c) => { setCurrency(c); setAmountTouched(false); }} />
+          <CurrencySwitch value={currency} onChange={setCurrency} />
         </div>
         <div>
           <div className="field"><span>{t("pay.period")}</span></div>
           <div className="plans" style={{ marginTop: 6 }}>
             {plans.map((tr) => {
               const on = tr.id === tariffId;
-              const b = on ? bonusNow : tr.bonus_months ?? 0;
+              const b = tr.bonus_months ?? 0;
+              const pr = priceOf(tr);
               return (
                 <div key={tr.id} className={`plan-wrap${on ? " on" : ""}`}>
-                  <button type="button" className={`plan${on ? " selected" : ""}`} onClick={() => pick(tr)}>
+                  <button type="button" className={`plan${on ? " selected" : ""}${pr === null ? " no-price" : ""}`} onClick={() => pick(tr)}>
                     <div className="m">{tr.months}{b > 0 && <span className="m-bonus">+{b}</span>}</div>
                     <div className="small muted">{t("common.monthsShort")}</div>
-                    {b > 0 && !on && <div className="plan-bonus">+{b} {t("pay.bonus")}</div>}
-                    <div className="p">{priceIn(tr, currency) !== null ? fmtMoney(priceIn(tr, currency), currency) : t("pay.noPrice")}</div>
+                    {b > 0 && <div className="plan-bonus">🎁 +{b} {t("pay.bonus")}</div>}
+                    <div className="p">{pr !== null ? fmtMoney(pr, currency) : t("pay.noPrice")}</div>
                   </button>
-                  {on ? (
-                    <div className="plan-bonus-ctl" title={t("pay.bonusHint")}>
-                      <button type="button" className="pb-btn" onClick={() => setBonusSafe(bonusNow - 1)} disabled={bonusNow <= 0} aria-label="−">−</button>
-                      <label className="pb-val">
-                        🎁 <input type="number" inputMode="numeric" min={0} max={36} value={bonusNow}
-                          onChange={(e) => setBonusSafe(Number(e.target.value))} aria-label={t("pay.bonusHint")} />
-                      </label>
-                      <button type="button" className="pb-btn plus" onClick={() => setBonusSafe(bonusNow + 1)} aria-label="+">+</button>
-                    </div>
-                  ) : (
-                    <button type="button" className="plan-plus" title={t("pay.bonusHint")} aria-label={t("pay.bonusHint")}
-                      onClick={() => { pick(tr); setBonusSafe((tr.bonus_months ?? 0) + 1); }}>+</button>
-                  )}
                 </div>
               );
             })}
           </div>
           {plans.length === 0 && <div className="muted small">{t("pay.noTariffs")}</div>}
           {plans.length > 0 && !plan && <div className="pay-hint"><Icon name="alert" size={14} /> {t("pay.pickPeriod")}</div>}
-          {plan && priceIn(plan, currency) === null && <div className="pay-hint soft"><Icon name="alert" size={14} /> {t("pay.noPriceHint")}</div>}
+          {plan && price === null && (
+            <div className="pay-hint"><Icon name="alert" size={14} />
+              <span className="grow">{t("pay.noPriceFixed", { cur: t(`curName.${currency}`) })}</span>
+              {can("tariffs.manage") && <Link className="btn sm" to="/settings#tariffs" onClick={onClose}>{t("pay.setPrice")}</Link>}
+            </div>
+          )}
         </div>
         <div className="form-grid">
           <Field label={`${t("pay.amount")} (${t(`curName.${currency}`)})`} required>
-            <MoneyInput value={amount} onChange={(v) => { setAmount(v); setAmountTouched(true); }} required />
+            <div className="amount-locked" title={t("pay.lockedHint")}>
+              <b>{price !== null ? fmtMoney(price, currency) : "—"}</b>
+              <span><Icon name="key" size={12} /> {t("pay.fromSettings")}</span>
+            </div>
+            {cost && cost.total !== null && (cost.extra_users ?? 0) > 0 && (
+              <div className="users-breakdown">
+                {t("pay.usersBreak", {
+                  base: fmtMoney(Number(cost.base), currency), n: cost.extra_users!, inc: cost.users_included!,
+                  per: fmtMoney(Number(cost.per_user_month), currency), m: cost.months, extra: fmtMoney(Number(cost.extra), currency),
+                })}
+              </div>
+            )}
+            {cost && cost.total !== null && (cost.extra_users ?? 0) === 0 && cost.users_included ? (
+              <div className="users-breakdown soft">{t("pay.usersIncl", { n: cost.users ?? 0, inc: cost.users_included })}</div>
+            ) : null}
           </Field>
           <Field label={t("pay.method")}>
             <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>

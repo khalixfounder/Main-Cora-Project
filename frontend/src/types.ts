@@ -70,6 +70,7 @@ export type Customer = {
   installed_at: string | null;
   installed_by_id: number | null;
   devices_count: number | null;
+  users_count?: number | null;
   branches_count: number | null;
   archived_at: string | null;
   created_at: string;
@@ -301,6 +302,8 @@ export type Settings = {
   regions: string[];
   products: string[];
   lead_sources: string[];
+  users_included?: number;
+  extra_user_prices?: Record<string, string>;
 };
 
 export type Listing = { total: number; items: Customer[] };

@@ -670,11 +670,22 @@ async def create_payment(
     payload = data.model_dump(exclude={"confirm", "bonus_months"})
     payload["account_id"] = await resolve_account(session, data.account_id)
     payload["currency"] = payload["currency"] or await get_value(session, "default_currency")
+    tariff_fixed = False
     if data.kind == "installation":  # a setup fee has no tariff or months
         payload["tariff_id"], payload["months"] = None, None
+    elif data.tariff_id is not None:
+        # The price, the period and the free months of a plan are set once, in Settings > Plans;
+        # whoever takes the money cannot change them here.
+        tariff = await service.get_tariff(session, data.tariff_id)
+        cost = await service.plan_amount(session, tariff, payload["currency"], customer.users_count)
+        if cost is None:
+            raise BusinessRuleError("This plan has no price in this currency; set it in Settings",
+                                    code="tariff_no_price", details={"currency": payload["currency"]})
+        payload["amount"], payload["months"] = cost["total"], tariff.months
+        tariff_fixed = True
     payment = Payment(**payload, customer_id=customer.id, status="pending", created_by_id=principal.id)
-    # A bonus chosen in the payment dialog (0 included) wins over the tariff's own.
-    payment.bonus_chosen = data.bonus_months is not None and data.kind != "installation"
+    # Without a plan (an API call with bare months) a bonus may still be given; with a plan it is the plan's.
+    payment.bonus_chosen = not tariff_fixed and data.bonus_months is not None and data.kind != "installation"
     payment.bonus_months = data.bonus_months or 0 if payment.bonus_chosen else 0
     session.add(payment)
     await session.flush()
@@ -706,6 +717,23 @@ def _payment_filters(principal: Principal, provider: str | None, customer_id: in
         pattern = like(q.strip())
         where.append(or_(Customer.business_name.ilike(pattern), Customer.phone.ilike(pattern), Payment.note.ilike(pattern)))
     return where
+
+
+@customers_router.get("/{customer_id}/plan-prices")
+async def plan_prices(customer_id: int, currency: str = Query(..., min_length=3, max_length=3),
+                      principal: Principal = Depends(require("payments.create")),
+                      session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """What each active plan costs this customer in `currency`, extra staff accounts included."""
+    customer = await service.get_customer_scoped(session, principal, customer_id, "payments.create")
+    rows = (await session.scalars(select(Tariff).where(Tariff.is_active.is_(True), Tariff.is_trial.is_(False),
+                                                         Tariff.deleted_at.is_(None), Tariff.months > 0)
+                                  .order_by(Tariff.months, Tariff.position))).all()
+    out = []
+    for t in rows:
+        cost = await service.plan_amount(session, t, currency.upper(), customer.users_count)
+        out.append(cost or {"tariff_id": t.id, "months": t.months, "bonus_months": t.bonus_months or 0, "total": None,
+                            "currency": currency.upper()})
+    return out
 
 
 @payments_router.get("/summary")

@@ -65,6 +65,7 @@ class Customer(IdMixin, TimestampMixin, Base):
     installed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     installed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     devices_count: Mapped[int | None] = mapped_column(Integer)
+    users_count: Mapped[int | None] = mapped_column(Integer)  # staff accounts in Bito; above the plan's count costs extra
     branches_count: Mapped[int | None] = mapped_column(Integer)
 
     attached_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)

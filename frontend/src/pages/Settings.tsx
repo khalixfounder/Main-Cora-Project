@@ -54,6 +54,7 @@ function TariffCard({ r, currencies, dirty, busy, onEdit, onSave, onDelete }: {
   onEdit: (patch: Partial<Tariff>) => void; onSave: () => void; onDelete: () => void;
 }) {
   const { t } = useI18n();
+  const { settings } = useAuth();
   const total = r.months + (r.bonus_months ?? 0);
   return (
     <div className={`tf-card${r.is_active ? "" : " off"}${dirty ? " dirty" : ""}`}>
@@ -65,6 +66,7 @@ function TariffCard({ r, currencies, dirty, busy, onEdit, onSave, onDelete }: {
             ? <span className="tf-bonus">🎁 +{r.bonus_months} {t("pay.bonus")} · {t("set.bonusTotal", { n: total })}</span>
             : <span className="tf-sub">{r.is_active ? t("team.active") : t("set.off")}</span>}
         </div>
+        <span className="tf-users"><Icon name="users" size={12} /> {t("st.forUsers", { n: settings?.users_included ?? 3 })}</span>
         <Switch on={r.is_active} onChange={(v) => onEdit({ is_active: v })} label={t("col.status")} />
       </div>
       <div className="tf-steps">
@@ -221,6 +223,8 @@ function GeneralTab() {
   const start = useMemo(() => ({
     trial: settings?.trial_days ?? 14, remind: settings?.payment_reminder_days ?? 3,
     regions: settings?.regions ?? [], products: settings?.products ?? [],
+    included: settings?.users_included ?? 3,
+    perUser: Object.fromEntries(CURRENCIES.map((c) => [c, String(settings?.extra_user_prices?.[c] ?? "")])) as Record<string, string>,
   }), [settings]);
   const [f, setF] = useState(start);
   useEffect(() => setF(start), [start]);
@@ -234,6 +238,8 @@ function GeneralTab() {
       await put("payment_reminder_days", f.remind);
       await put("regions", f.regions);
       await put("products", f.products);
+      await put("users_included", f.included);
+      await put("extra_user_prices", Object.fromEntries(Object.entries(f.perUser).filter(([, v]) => v !== "")));
       return true;
     }, t("common.saved"));
     if (ok) reloadSettings();
@@ -255,6 +261,24 @@ function GeneralTab() {
           <small>{t("st.remindHint")}</small>
           <Stepper value={f.remind} max={60} suffix={t("st.days")} onChange={(n) => setF({ ...f, remind: n })} />
         </div>
+      </div>
+      <div className="st-card wide st-users">
+        <div className="st-row"><div className="st-card-ico c1"><Icon name="users" size={18} /></div>
+          <div className="grow"><b>{t("st.users")}</b><small>{t("st.usersHint")}</small></div></div>
+        <div className="st-users-grid">
+          <div>
+            <div className="small muted">{t("st.usersIncluded")}</div>
+            <Stepper value={f.included} min={1} max={500} suffix={t("st.usersSfx")} onChange={(n) => setF({ ...f, included: n })} />
+          </div>
+          {CURRENCIES.map((c) => (
+            <label key={c} className="field">
+              <span>{t("st.perUser", { cur: c })}</span>
+              <MoneyInput value={f.perUser[c] ?? ""} placeholder={t("st.perUserAuto", { n: f.included })}
+                onChange={(v) => setF({ ...f, perUser: { ...f.perUser, [c]: v } })} />
+            </label>
+          ))}
+        </div>
+        <div className="small muted">{t("st.usersExample", { n: f.included, n1: f.included + 1 })}</div>
       </div>
       <div className="st-cards">
         <div className="st-card wide">

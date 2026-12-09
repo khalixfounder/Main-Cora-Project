@@ -14,6 +14,8 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
     "bot_responsible_id": (0, int, "Bot lidlari uchun mas'ul xodim (0 = birinchi superadmin)"),
     "bot_notify_customer": (True, bool, "Lid bosqichi yoki muammo holati o'zgarsa, mijozga botda xabar yuborish"),
     "currencies": (["TJS", "UZS", "USD"], list, "To'lov valyutalari"),
+    "users_included": (3, int, "Tarif narxiga kiradigan xodimlar (foydalanuvchilar) soni"),
+    "extra_user_prices": ({}, dict, "Har bir qo'shimcha xodim uchun oylik narx, valyuta bo'yicha; bo'sh — tarif narxidan ulush"),
     "partners_enabled": (False, bool, "Hamkorlar moduli (M4) yoqilganmi"),
     "amo_sync_mode": ("off", str, "amoCRM rejimi: off | import | sync"),
     "twofa_mode": ("off", str, "Telegram kodi bilan kirish: off | admins | all"),
@@ -56,6 +58,24 @@ def coerce(key: str, value):
     elif typ is str:
         if not isinstance(value, str):
             raise ValueError("expected string")
+    elif typ is dict:
+        # currency -> monthly amount; empty values are dropped
+        if not isinstance(value, dict):
+            raise ValueError("expected object")
+        clean = {}
+        for cur, amount in value.items():
+            if amount in (None, ""):
+                continue
+            if not isinstance(cur, str) or len(cur) != 3:
+                raise ValueError("expected currency codes")
+            try:
+                n = float(str(amount))
+            except ValueError:
+                raise ValueError("expected numbers") from None
+            if n < 0 or n > 1e12:
+                raise ValueError("expected a non-negative amount")
+            clean[cur.upper()] = str(amount)
+        value = clean
     allowed = ENUM_VALUES.get(key)
     if allowed and value not in allowed:
         raise ValueError(f"expected one of {sorted(allowed)}")

@@ -146,3 +146,17 @@ async def test_receipt_upload_and_pay_links(client, admin):
     assert l2["links"] == [] and l2["uzs_only"] is True
     gw = (await client.get("/paylinks/gateways", headers=h)).json()
     assert {g["provider"] for g in gw} == {"payme", "click", "uzum"}
+
+
+async def test_bot_takes_the_plan_price_from_settings_only(client, admin):
+    user, h = admin
+    _, c, _, _ = await setup(client, h)
+    await link_tg(user.id, 7005)
+    # a typed amount does not change the 3-month price set in Settings (900)
+    r = await bot(client, {"tg_id": 7005, "text": "Tanga market 3 oy 100 somoni"})
+    assert "900 somoni" in r["text"]
+    await bot(client, {"tg_id": 7005, "button": "d:drop"})
+    # a plan without a price is refused, nothing is booked
+    r = await bot(client, {"tg_id": 7005, "text": "Tanga market 6 oy", "file": photo()})
+    assert "narx qo'yilmagan" in r["text"]
+    assert (await client.get(f"/customers/{c['id']}/payments", headers=h)).json() == []

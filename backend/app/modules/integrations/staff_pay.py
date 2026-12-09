@@ -60,6 +60,10 @@ T = {
                 "tg": "⏳ <b>Пардохт ворид шуд</b>, тасдиқро интизор аст", "en": "⏳ <b>Payment entered</b>, waiting for confirmation"},
     "due": {"uz": "📅 Yangi muddat: <b>{d}</b>", "ru": "📅 Оплачено до: <b>{d}</b>", "tg": "📅 Мӯҳлати нав: <b>{d}</b>", "en": "📅 Paid until: <b>{d}</b>"},
     "receipt_ok": {"uz": "🧾 Chek biriktirildi", "ru": "🧾 Чек прикреплён", "tg": "🧾 Чек замима шуд", "en": "🧾 Receipt attached"},
+    "no_price": {"uz": "⚠️ {n} oylik tarifga narx qo'yilmagan. Narxni Cora → Sozlamalar → Tariflar'da kiriting, keyin qayta yuboring.",
+                 "ru": "⚠️ У тарифа на {n} мес. нет цены. Укажите её в Cora → Настройки → Тарифы и отправьте снова.",
+                 "tg": "⚠️ Тарифи {n} моҳа нарх надорад. Онро дар Cora → Танзимот → Тарифҳо ворид кунед ва боз фиристед.",
+                 "en": "⚠️ The {n}-month plan has no price. Set it in Cora → Settings → Plans and send again."},
     "undo_web": {"uz": "🔒 Bekor qilish faqat Cora'da, parolingiz bilan.", "ru": "🔒 Отменить можно только в Cora, с вашим паролем.",
                  "tg": "🔒 Бекор кардан танҳо дар Cora, бо пароли шумо.", "en": "🔒 Undo only in Cora, with your password."},
     "drop": {"uz": "✖️ Bekor", "ru": "✖️ Отмена", "tg": "✖️ Бекор", "en": "✖️ Cancel"},
@@ -249,15 +253,20 @@ async def _next(session: AsyncSession, principal: Principal, d: PaymentDraft, la
                 "buttons": await _month_buttons(session, lang) + [_drop_btn(lang)]}
     if not d.currency:
         d.currency = customer.currency or str(await get_value(session, "default_currency"))
+    if d.kind == "subscription" and d.months:
+        # a plan's price comes from Settings > Plans only; what was typed does not change it
+        tariff = await _tariff(session, customer, d.months, d.currency)
+        if customers.price_in(tariff, d.currency) is None and tariff is not None and tariff.price and tariff.price > 0:
+            d.currency = tariff.currency
+        cost = await customers.plan_amount(session, tariff, d.currency, customer.users_count)
+        price = cost["total"] if cost else None
+        if price is None:
+            d.state = "dropped"
+            return {"text": tr("no_price", lang, n=d.months), "buttons": []}
+        d.amount = price
     if d.amount is None:
         if d.kind == "installation" and customer.install_fee and customer.install_fee > 0:
             d.amount, d.currency = customer.install_fee, customer.install_fee_currency or d.currency
-        elif d.kind == "subscription" and d.months:
-            tariff = await _tariff(session, customer, d.months, d.currency)
-            price = customers.price_in(tariff, d.currency)
-            if price is None and tariff is not None and tariff.price and tariff.price > 0:
-                price, d.currency = tariff.price, tariff.currency
-            d.amount = price
     if d.amount is None:
         head = f"🏪 <b>{customer.business_name}</b> · {_what(d, lang)}\n\n"
         return {"text": head + tr("ask_amount", lang), "buttons": [_drop_btn(lang)]}
