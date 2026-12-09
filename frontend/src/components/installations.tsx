@@ -5,7 +5,8 @@ import { api } from "../api";
 import { AccountSelect } from "./paycard";
 import { useAuth } from "../auth";
 import { MoneyInput } from "./money";
-import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, productLabel, regionLabel, toDateInput } from "../format";
+import { PayLinksModal } from "./paylinks";
+import { CURRENCIES, daysLabel, GATEWAY_KEYS, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, productLabel, regionLabel, toDateInput } from "../format";
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
@@ -226,7 +227,11 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   const [note, setNote] = useState("");
   const [confirm, setConfirm] = useState(can("payments.confirm"));
   const [account, setAccount] = useState("");
+  const [linkFor, setLinkFor] = useState<Payment | null>(null);
   const { busy, run } = useAction();
+  // Payme / Click / Uzum: the money is not in yet; save as waiting, then show the links for the customer
+  const viaGateway = GATEWAY_KEYS.includes(provider);
+  const confirmNow = confirm && !viaGateway;
 
   const plan = plans.find((p) => p.id === tariffId) ?? null;
   // Free months on top of the paid ones: the tariff's own to start with, changed with − / + on the card.
@@ -268,13 +273,16 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           paid_at: fromDateInput(paidAt),
           payment_url: url || null,
           note: note || null,
-          confirm,
+          confirm: confirmNow,
           account_id: account ? Number(account) : null,
         }),
-      confirm ? t("pay.accepted") : t("pay.pendingSaved"),
+      viaGateway ? t("pl.created") : confirmNow ? t("pay.accepted") : t("pay.pendingSaved"),
     );
-    if (p) onSaved(p);
+    if (p && viaGateway) setLinkFor(p);
+    else if (p) onSaved(p);
   };
+
+  if (linkFor) return <PayLinksModal paymentId={linkFor.id} onClose={() => onSaved(linkFor)} />;
 
   return (
     <Modal wide title={t("pay.modalTitle", { name: customer.business_name })} onClose={onClose}
@@ -283,7 +291,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           {(!plan || !amount) && <span className="foot-hint">{!plan ? t("pay.pickPeriod") : t("pay.enterAmount")}</span>}
           <button className="btn" onClick={onClose}>{t("common.cancel")}</button>
           <button className="btn primary" form="payment-form" disabled={busy || !plan || !amount}>
-            {confirm ? t("pay.accept") : t("pay.enter")}
+            {viaGateway ? <><Icon name="external" size={14} /> {t("pl.make")}</> : confirmNow ? t("pay.accept") : t("pay.enter")}
           </button>
         </>
       }>
@@ -340,7 +348,10 @@ export function PaymentModal({ customer, onClose, onSaved }: {
             <input className="input" type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
           </Field>
           <AccountSelect value={account} onChange={setAccount} method={provider} />
-          {provider !== "manual" && provider !== "card" && (
+          {viaGateway && (
+            <div className="pay-hint soft full"><Icon name="info" size={14} /> {currency === "UZS" ? t("pl.modalHint") : t("pl.uzsOnly")}</div>
+          )}
+          {provider !== "manual" && provider !== "card" && !viaGateway && (
             <Field label={t("pay.link")}>
               <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
             </Field>
@@ -360,7 +371,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
             )}
           </div>
         )}
-        {can("payments.confirm") && (
+        {can("payments.confirm") && !viaGateway && (
           <label className="check">
             <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
             {t("pay.confirmNow")}

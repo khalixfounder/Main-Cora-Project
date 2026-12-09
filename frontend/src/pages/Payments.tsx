@@ -9,6 +9,7 @@ import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
 import { useAccountNames } from "../components/paycard";
+import { PayLinksModal } from "../components/paylinks";
 import type { Page, Payment } from "../types";
 
 const LIMIT = 50;
@@ -80,6 +81,7 @@ export default function PaymentsPage() {
   const { can, userName } = useAuth();
   const { t } = useI18n();
   const accName = useAccountNames();
+  const [linkFor, setLinkFor] = useState<number | null>(null);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -274,6 +276,11 @@ export default function PaymentsPage() {
                         </td>
                         <td className="right nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="row-actions">
+                            {p.status === "pending" && (
+                              <button className="btn sm" onClick={() => setLinkFor(p.id)} title={t("pl.title")}>
+                                <Icon name="external" size={13} /> {t("pl.short")}
+                              </button>
+                            )}
                             {can("payments.confirm") && p.status === "pending" && (
                               <button className="btn sm success" disabled={busy} onClick={() => confirm(p)}>
                                 <Icon name="check" size={14} /> {t("pay.confirm")}
@@ -303,6 +310,7 @@ export default function PaymentsPage() {
           </div>
         )}
       </div>
+      {linkFor !== null && <PayLinksModal paymentId={linkFor} onClose={() => { setLinkFor(null); reloadAll(); }} />}
     </>
   );
 }

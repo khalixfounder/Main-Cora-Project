@@ -165,6 +165,13 @@ async def test_every_endpoint_needs_a_login(client):
             if path.endswith("/files/{key}"):  # a signed link instead of a login
                 url += "?exp=1&sig=forged"
             r = await client.request(m, url, content=b"{}", headers={"Content-Type": "application/json"})
+            if path.startswith("/api/v1/paylinks/payme") or path.startswith("/api/v1/paylinks/click/"):
+                # Payme / Click answer 200 by their protocol; without their key / signature it is a refusal
+                body = r.json()
+                refused = (body.get("error") or {}).get("code") == -32504 if "payme" in path else body.get("error", 0) < 0
+                if not refused:
+                    leaks.append((m, path, body))
+                continue
             # webhooks: refused signature, or not switched on (404)
             if r.status_code not in (401, 403, 503) and not (r.status_code in (400, 404, 422) and "/webhook" in path):
                 leaks.append((m, path, r.status_code))

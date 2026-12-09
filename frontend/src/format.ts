@@ -102,6 +102,7 @@ export const SUB_TONE: Record<string, string> = { trial: "info", active: "succes
 export const PAYMENT_TONE: Record<string, string> = { pending: "warning", confirmed: "success", cancelled: "muted" };
 export const SUB_STATUSES = ["trial", "active", "overdue", "blocked"] as const;
 export const PAYMENT_STATUSES = ["pending", "confirmed", "cancelled"] as const;
+export const GATEWAY_KEYS: string[] = ["payme", "click", "uzum"];
 export const PROVIDER_KEYS = ["manual", "card", "payme", "click", "uzum", "bitopay", "atmos"] as const;
 export const SCOPE_KEYS = ["own", "team", "region", "all"] as const;
 export const RECURRENCE_KEYS = ["none", "daily", "weekly", "monthly"] as const;

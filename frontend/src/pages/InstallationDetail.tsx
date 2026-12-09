@@ -5,13 +5,14 @@ import { useAuth } from "../auth";
 import { InstallationForm, PaymentModal } from "../components/installations";
 import { DealCard } from "../components/contract";
 import { TaskList } from "../components/tasks";
-import { Empty, ErrorBox, Modal, PaymentBadge, Spinner, SubBadge, useAction } from "../components/ui";
+import { Empty, ErrorBox, Icon, Modal, PaymentBadge, Spinner, SubBadge, useAction } from "../components/ui";
 import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, productLabel, regionLabel, tariffLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { AuditRow, Customer, Page, Payment, Subscription, Tariff } from "../types";
 import { PhoneLine } from "../components/phone";
 import { useAccountNames } from "../components/paycard";
+import { PayLinksModal } from "../components/paylinks";
 
 function Hero({ c, subs }: { c: Customer; subs: Subscription[] }) {
   const { t } = useI18n();
@@ -50,6 +51,7 @@ export default function InstallationDetailPage() {
   const { can, userName } = useAuth();
   const { t } = useI18n();
   const accName = useAccountNames();
+  const [linkFor, setLinkFor] = useState<number | null>(null);
   const customer = useApi<Customer>(`/customers/${id}`);
   const subs = useApi<Subscription[]>(`/customers/${id}/subscriptions`);
   const payments = useApi<Payment[]>(can("payments.view") ? `/customers/${id}/payments` : null);
@@ -154,6 +156,9 @@ export default function InstallationDetailPage() {
                           <td><PaymentBadge status={p.status} /></td>
                           <td>{p.confirmed_by_id ? userName(p.confirmed_by_id) : "—"}</td>
                           <td className="right nowrap">
+                            {p.status === "pending" && (
+                              <button className="btn sm" onClick={() => setLinkFor(p.id)} title={t("pl.title")}><Icon name="external" size={13} /> {t("pl.short")}</button>
+                            )}{" "}
                             {can("payments.confirm") && p.status === "pending" && (
                               <button className="btn sm success" disabled={busy}
                                 onClick={async () => { if (await run(() => api.post(`/payments/${p.id}/confirm`), t("pay.confirmed.toast"))) reloadAll(); }}>
@@ -228,6 +233,7 @@ export default function InstallationDetailPage() {
       </div>
 
       {editing && <InstallationForm customer={c} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reloadAll(); }} />}
+      {linkFor !== null && <PayLinksModal paymentId={linkFor} onClose={() => { setLinkFor(null); reloadAll(); }} />}
       {paying && <PaymentModal customer={c} onClose={() => setPaying(false)} onSaved={() => { setPaying(false); reloadAll(); }} />}
       {blocking && (
         <Modal title={t("inst.blockTitle")} onClose={() => setBlocking(false)}

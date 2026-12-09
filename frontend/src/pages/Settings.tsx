@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { GatewaysTab } from "../components/gateways";
 import { MoneyInput } from "../components/money";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -305,9 +306,11 @@ export default function SettingsPage() {
     { key: "tariffs", label: t("set.tab.tariffs"), show: can("tariffs.manage") },
     { key: "general", label: t("set.tab.general"), show: can("settings.manage") },
     { key: "pipelines", label: t("set.tab.pipelines"), show: can("pipelines.manage") },
+    { key: "gateways", label: t("set.tab.gateways"), show: can("settings.manage") },
     { key: "integrations", label: t("set.tab.integrations"), show: can("settings.manage") },
   ].filter((x) => x.show);
-  const [tab, setTab] = useState(tabs[0]?.key ?? "tariffs");
+  const fromHash = window.location.hash.slice(1);
+  const [tab, setTab] = useState(tabs.some((x) => x.key === fromHash) ? fromHash : tabs[0]?.key ?? "tariffs");
 
   return (
     <>
@@ -318,6 +321,7 @@ export default function SettingsPage() {
       {tab === "tariffs" && <TariffsTab />}
       {tab === "general" && <GeneralTab />}
       {tab === "pipelines" && <PipelinesTab />}
+      {tab === "gateways" && <GatewaysTab />}
       {tab === "integrations" && <IntegrationsTab />}
     </>
   );

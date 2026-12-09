@@ -1816,3 +1816,48 @@ button.bank-card:hover { transform: translateY(-3px) rotate(-0.3deg); box-shadow
 .pw-gate-input .icon-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
 .field .hint.err { color: var(--danger, #d93025); font-weight: 600; }
 .pay-acc { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+
+/* ---------- pay links: Payme / Click / Uzum with QR ---------- */
+.pl-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px;
+  background: linear-gradient(135deg, #0b2a5b, #1d6fd1); color: #fff; }
+.pl-head small { display: block; opacity: .8; font-size: 12.5px; }
+.pl-head b { font-size: 24px; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+.pl-note { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 10px; background: #eaf5fd; color: #135a85; font-size: 13px; font-weight: 600; }
+.pl-note.ok { background: #e7f8ef; color: #137a43; }
+.pl-note.warn { background: #fff3db; color: #8a5a00; }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.pl-tile { border: 1px solid var(--border); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  background: #fff; position: relative; overflow: hidden; }
+.pl-tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--gw); }
+.pl-tile-head { display: flex; flex-direction: column; gap: 4px; }
+.pl-tile-head small { color: var(--muted); font-size: 11.5px; }
+.pl-logo { display: inline-flex; align-self: flex-start; padding: 5px 12px; border-radius: 999px; background: var(--gw); color: var(--gw-ink);
+  font-weight: 800; font-size: 14px; letter-spacing: .01em; white-space: nowrap; flex: none; }
+.pl-qr { width: 100%; max-width: 190px; aspect-ratio: 1; align-self: center; padding: 6px; border-radius: 12px; background: #fff;
+  border: 2px solid color-mix(in srgb, var(--gw) 35%, transparent); }
+.pl-qr svg { width: 100%; height: 100%; display: block; }
+.pl-url { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
+.pl-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pl-actions .btn { flex: 1; justify-content: center; }
+.pl-tile .btn.primary { background: var(--gw); border-color: var(--gw); color: var(--gw-ink); }
+.pl-share { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; }
+.pl-share a, .pl-share .link-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--accent, #1d6fd1); font-weight: 600; text-decoration: none; }
+.pl-error { display: flex; gap: 6px; align-items: center; color: #b42318; font-size: 13px; padding: 20px 0; }
+.pl-empty { display: flex; gap: 14px; padding: 18px; border-radius: 14px; border: 1px dashed var(--border); align-items: flex-start; color: var(--text-2); }
+.pl-empty b { display: block; color: var(--text); }
+.pl-empty small { display: block; margin: 4px 0 10px; }
+.pl-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+.pl-card-head { display: flex; justify-content: space-between; align-items: center; }
+.pl-card-body { display: grid; grid-template-columns: minmax(0, 320px) 1fr; gap: 14px; align-items: center; margin-top: 12px; }
+@media (max-width: 640px) { .pl-card-body { grid-template-columns: 1fr; } .pl-head b { font-size: 20px; } }
+
+/* ---------- settings: payment systems ---------- */
+.gw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.gw-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 14px; }
+.gw-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--gw); }
+.gw-head { display: flex; align-items: center; gap: 10px; }
+.gw-hooks { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, #f4f7fb); }
+.gw-hook { display: flex; justify-content: space-between; gap: 8px; align-items: center; text-align: left; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: #fff; cursor: pointer; }
+.gw-hook code { font-size: 11.5px; word-break: break-all; }
+.gw-foot { display: flex; justify-content: flex-end; gap: 8px; }
