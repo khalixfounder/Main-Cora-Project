@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "../components/dialogs";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Avatar } from "../components/installations";
@@ -181,7 +182,7 @@ function RoleEditor({ role, perms, onSaved, onCopy, onDeleted }: {
   };
   const remove = async () => {
     const msg = role.user_count ? t("roles.deleteConfirmUsers", { name: roleName(role), n: role.user_count }) : t("roles.deleteConfirm", { name: roleName(role) });
-    if (!window.confirm(msg)) return;
+    if (!(await confirmDialog(msg))) return;
     const ok = await run(async () => { await api.del(`/roles/${role.id}${role.user_count ? "?force=true" : ""}`); return true; }, t("common.deleted"));
     if (ok) onDeleted();
   };

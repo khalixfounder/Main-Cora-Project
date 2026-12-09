@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { confirmDialog } from "../components/dialogs";
 import { TelegramLinkCard } from "../components/telegram";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -276,7 +277,7 @@ export default function SecurityPage() {
   const m = mine.data;
   const endOne = async (sid: string) => { if (await run(async () => { await api.del(`/auth/sessions/${sid}`); return true; }, t("sec.ended"))) mine.reload(); };
   const endOthers = async () => {
-    if (!window.confirm(t("sec.endOthers.confirm"))) return;
+    if (!(await confirmDialog(t("sec.endOthers.confirm"), { danger: true }))) return;
     if (await run(() => api.post("/auth/sessions/end-others"), t("sec.ended"))) mine.reload();
   };
 

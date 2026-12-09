@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { promptDialog } from "../components/dialogs";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -13,6 +14,7 @@ import type { AuditRow, Customer, Page, Payment, Subscription, Tariff } from "..
 import { PhoneLine } from "../components/phone";
 import { useAccountNames } from "../components/paycard";
 import { PayLinksModal } from "../components/paylinks";
+import { ReceiptCell } from "../components/receipt";
 
 function Hero({ c, subs }: { c: Customer; subs: Subscription[] }) {
   const { t } = useI18n();
@@ -150,7 +152,7 @@ export default function InstallationDetailPage() {
                       {payments.data.map((p) => (
                         <tr key={p.id}>
                           <td className="nowrap">{fmtDate(p.paid_at ?? p.created_at)}</td>
-                          <td className="mono nowrap"><b>{fmtMoney(p.amount, p.currency)}</b></td>
+                          <td className="mono nowrap"><b>{fmtMoney(p.amount, p.currency)}</b><div><ReceiptCell p={p} onChanged={reloadAll} /></div></td>
                           <td>{p.kind === "installation" ? <span className="chip kind-inst">{t("pay.kind.installation")}</span> : p.months ? <>{plural(p.months, "months.n")}{(p.bonus_months ?? 0) > 0 && <span className="badge bonus">+{p.bonus_months} {t("pay.bonus")}</span>}</> : "—"}</td>
                           <td>{t(`provider.${p.provider}`)}{accName(p.account_id) && <div className="pay-acc">{accName(p.account_id)}</div>}</td>
                           <td><PaymentBadge status={p.status} /></td>
@@ -168,7 +170,7 @@ export default function InstallationDetailPage() {
                             {can("payments.confirm") && p.status !== "cancelled" && (
                               <button className="btn sm danger" disabled={busy}
                                 onClick={async () => {
-                                  const why = window.prompt(t("pay.cancelReason"));
+                                  const why = await promptDialog(t("pay.cancelReason"), { title: t("pay.cancelTitle"), danger: true, ok: t("pay.cancelGo") });
                                   if (why === null) return;
                                   if (await run(() => api.post(`/payments/${p.id}/cancel`, { reason: why }), t("pay.cancelled.toast"))) reloadAll();
                                 }}>

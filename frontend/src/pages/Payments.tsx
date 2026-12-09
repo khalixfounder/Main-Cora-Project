@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { promptDialog } from "../components/dialogs";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -10,6 +11,7 @@ import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
 import { useAccountNames } from "../components/paycard";
 import { PayLinksModal } from "../components/paylinks";
+import { ReceiptCell } from "../components/receipt";
 import type { Page, Payment } from "../types";
 
 const LIMIT = 50;
@@ -129,7 +131,7 @@ export default function PaymentsPage() {
     if (await run(() => api.post(`/payments/${p.id}/confirm`), t("pay.confirmed.toast"))) reloadAll();
   };
   const cancel = async (p: Payment) => {
-    const why = window.prompt(t("pay.cancelReason"));
+    const why = await promptDialog(t("pay.cancelReason"), { title: t("pay.cancelTitle"), danger: true, ok: t("pay.cancelGo") });
     if (why === null) return;
     if (await run(() => api.post(`/payments/${p.id}/cancel`, { reason: why }), t("pay.cancelled.toast"))) reloadAll();
   };
@@ -259,7 +261,7 @@ export default function PaymentsPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="right nowrap"><div className="amount">{fmtMoney(p.amount, p.currency)}</div></td>
+                        <td className="right nowrap" onClick={(e) => e.stopPropagation()}><div className="amount">{fmtMoney(p.amount, p.currency)}</div><ReceiptCell p={p} onChanged={reloadAll} /></td>
                         <td className="nowrap">
                           <span className={`method m-${p.provider}`}>
                             <Icon name={PROVIDER_ICON[p.provider] ?? "card"} size={14} /> {t(`provider.${p.provider}`)}

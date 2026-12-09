@@ -1,4 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { confirmDialog } from "./dialogs";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtDate, fmtDateTime, fmtMoney, fromDateInput, PROVIDER_KEYS, toDateInput } from "../format";
@@ -207,7 +208,7 @@ export function DealCard({ customer, onChanged }: { customer: Customer; onChange
     if (ok) { setAdding(false); setDraft({ ...emptyContract(customer.currency), has: "yes" }); contracts.reload(); }
   };
   const remove = async (c: Contract) => {
-    if (!window.confirm(t("deal.deleteConfirm"))) return;
+    if (!(await confirmDialog(t("deal.deleteConfirm"), { danger: true }))) return;
     const ok = await run(async () => { await api.del(`/customers/contracts/${c.id}`); return true; }, t("common.deleted"));
     if (ok) contracts.reload();
   };

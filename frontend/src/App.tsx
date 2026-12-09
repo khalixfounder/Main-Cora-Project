@@ -1,4 +1,5 @@
 import { PasswordGate } from "./components/password";
+import { DialogHost } from "./components/dialogs";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
@@ -54,6 +55,7 @@ export default function App() {
   return (
     <>
     <PasswordGate />
+    <DialogHost />
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />

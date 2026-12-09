@@ -99,7 +99,10 @@ export function GatewaysTab() {
   if (!list.data) return <Spinner />;
   return (
     <div className="stack">
-      <div className="pay-hint soft"><Icon name="info" size={14} /> {t("gw.intro")}</div>
+      <div className="st-head">
+        <span className="st-head-ico"><Icon name="card" size={20} /></span>
+        <div className="grow"><h2>{t("set.tab.gateways")}</h2><p>{t("gw.intro")}</p></div>
+      </div>
       <div className="gw-grid">
         {list.data.map((g) => <GatewayCard key={g.provider} g={g} onSaved={list.reload} />)}
       </div>

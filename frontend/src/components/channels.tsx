@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { confirmDialog } from "./dialogs";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { fmtDateTime } from "../format";
@@ -72,7 +73,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
     if (r) onChange(r);
   };
   const rotate = async () => {
-    if (!window.confirm(t("ch.rotate.confirm"))) return;
+    if (!(await confirmDialog(t("ch.rotate.confirm"), { danger: true }))) return;
     const r = await run(() => api.post<Channel>(`/integrations/channels/${p}/rotate`), t("ch.rotated"));
     if (r) onChange(r);
   };

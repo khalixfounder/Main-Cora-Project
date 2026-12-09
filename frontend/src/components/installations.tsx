@@ -6,6 +6,7 @@ import { AccountSelect } from "./paycard";
 import { useAuth } from "../auth";
 import { MoneyInput } from "./money";
 import { PayLinksModal } from "./paylinks";
+import { FilePick } from "./filepick";
 import { CURRENCIES, daysLabel, GATEWAY_KEYS, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, productLabel, regionLabel, toDateInput } from "../format";
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
@@ -228,6 +229,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
   const [confirm, setConfirm] = useState(can("payments.confirm"));
   const [account, setAccount] = useState("");
   const [linkFor, setLinkFor] = useState<Payment | null>(null);
+  const [receipt, setReceipt] = useState<File | null>(null);
   const { busy, run } = useAction();
   // Payme / Click / Uzum: the money is not in yet; save as waiting, then show the links for the customer
   const viaGateway = GATEWAY_KEYS.includes(provider);
@@ -278,6 +280,11 @@ export function PaymentModal({ customer, onClose, onSaved }: {
         }),
       viaGateway ? t("pl.created") : confirmNow ? t("pay.accepted") : t("pay.pendingSaved"),
     );
+    if (p && receipt) {
+      const form = new FormData();
+      form.append("file", receipt);
+      await run(() => api.putForm(`/payments/${p.id}/receipt`, form));
+    }
     if (p && viaGateway) setLinkFor(p);
     else if (p) onSaved(p);
   };
@@ -359,6 +366,12 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           <Field label={t("f.notes")} full>
             <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
+          {!viaGateway && (
+            <div className="field full">
+              <span>{t("pay.receipt")}</span>
+              <FilePick file={receipt} onChange={setReceipt} />
+            </div>
+          )}
         </div>
         {newDue && (
           <div className="card card-pad" style={{ background: "var(--accent-50)", borderColor: "transparent" }}>
