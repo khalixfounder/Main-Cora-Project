@@ -501,6 +501,8 @@ const T: Record<string, Row> = {
   "f.ownerName": ["Egasi", "Соҳиб", "Владелец", "Owner"],
   "f.phone": ["Telefon", "Телефон", "Телефон", "Phone"],
   "f.region": ["Viloyat", "Минтақа", "Регион", "Region"],
+  "region.country": ["Davlat", "Давлат", "Страна", "Country"],
+  "region.other": ["Boshqa", "Дигар", "Другое", "Other"],
   "f.address": ["Manzil", "Суроға", "Адрес", "Address"],
   "f.product": ["Mahsulot", "Маҳсулот", "Продукт", "Product"],
   "f.businessType": ["Biznes turi", "Навъи тиҷорат", "Вид бизнеса", "Business type"],

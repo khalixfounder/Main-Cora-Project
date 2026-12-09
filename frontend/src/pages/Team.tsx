@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { RegionFields } from "../components/region";
 import { Avatar } from "../components/installations";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -11,7 +12,7 @@ import type { Role, User } from "../types";
 import { PhoneActions, PhoneInput } from "../components/phone";
 
 function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[]; onClose: () => void; onSaved: () => void }) {
-  const { settings, can } = useAuth();
+  const { can } = useAuth();
   const { t } = useI18n();
   const [f, setF] = useState({
     full_name: user?.full_name ?? "",
@@ -57,12 +58,7 @@ function UserForm({ user, roles, onClose, onSaved }: { user?: User; roles: Role[
         <Field label={user ? t("team.newPassword") : t("login.password")} required={!user} hint={t("team.password.hint")}>
           <input className="input" type="password" value={f.password} onChange={set("password")} required={!user} minLength={8} autoComplete="new-password" />
         </Field>
-        <Field label={t("f.region")}>
-          <select className="input" value={f.region} onChange={set("region")}>
-            <option value="">—</option>
-            {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
-          </select>
-        </Field>
+        <RegionFields value={f.region} onChange={(v) => setF((s) => ({ ...s, region: v }))} />
         <Field label={t("f.tgId")} hint={t("f.tgId.hint")}><input className="input" value={f.tg_id} onChange={set("tg_id")} inputMode="numeric" /></Field>
         {can("roles.manage") && (
           <div className="field full">

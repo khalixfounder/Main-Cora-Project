@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RegionOptions } from "../components/region";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { Avatar, PaymentModal } from "../components/installations";
@@ -45,7 +46,7 @@ const money = (sums: Money | undefined) =>
   Object.entries(sums ?? {}).filter(([, v]) => Number(v)).map(([c, v]) => fmtMoney(v, c)).join(" · ") || "—";
 
 export default function DebtorsPage() {
-  const { can, settings, users, userName } = useAuth();
+  const { can, users, userName } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -159,7 +160,7 @@ export default function DebtorsPage() {
             </div>
             <select className="input" value={region} onChange={(e) => set({ region: e.target.value })}>
               <option value="">{t("filter.allRegions")}</option>
-              {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
+              <RegionOptions />
             </select>
             {users.length > 1 && (
               <select className="input" value={user} onChange={(e) => set({ user: e.target.value })}>

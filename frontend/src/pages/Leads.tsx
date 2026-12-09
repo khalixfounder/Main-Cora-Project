@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { RegionFields } from "../components/region";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -69,12 +70,7 @@ export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () 
             {(settings?.lead_sources ?? ["call", "manual"]).map((s) => <option key={s} value={s}>{sourceLabel(s)}</option>)}
           </select>
         </Field>
-        <Field label={t("f.region")}>
-          <select className="input" value={f.region} onChange={set("region")}>
-            <option value="">—</option>
-            {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
-          </select>
-        </Field>
+        <RegionFields value={f.region} onChange={(v) => setF((s) => ({ ...s, region: v }))} />
         <Field label={t("lead.interest")}>
           <select className="input" value={f.product_interest} onChange={set("product_interest")}>
             <option value="">—</option>

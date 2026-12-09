@@ -1,3 +1,4 @@
+import { findRegion } from "./regions";
 import { currentLang, t } from "./i18n";
 
 export const TZ = "Asia/Dushanbe";
@@ -156,15 +157,6 @@ export function roleName(r: { code: string; name: string }): string {
 
 /** Region names are stored as entered in settings (often in Russian); show the known ones in the chosen language.
  * The stored value never changes, so filters and reports keep matching. */
-const REGION_NAMES: Record<string, [string, string, string, string]> = {
-  "душанбе": ["Dushanbe", "Душанбе", "Душанбе", "Dushanbe"],
-  "согдийская область": ["Sug'd viloyati", "Вилояти Суғд", "Согдийская область", "Sughd Region"],
-  "хатлонская область": ["Xatlon viloyati", "Вилояти Хатлон", "Хатлонская область", "Khatlon Region"],
-  "районы республиканского подчинения": ["Respublikaga bo'ysunuvchi tumanlar", "Ноҳияҳои тобеи ҷумҳурӣ", "Районы республиканского подчинения", "Districts of Republican Subordination"],
-  "гбао": ["Tog'li Badaxshon (GBAO)", "ВМКБ", "ГБАО", "Gorno-Badakhshan (GBAO)"],
-};
-const LANG_INDEX: Record<string, number> = { uz: 0, tg: 1, ru: 2, en: 3 };
-
 /** A product (what was installed, what a lead wants) in the chosen language; names set in settings stay as typed. */
 export function productLabel(p: string | null | undefined): string {
   if (!p) return "—";
@@ -175,6 +167,8 @@ export function productLabel(p: string | null | undefined): string {
 
 export function regionLabel(r: string | null | undefined): string {
   if (!r) return "—";
-  const names = REGION_NAMES[r.trim().toLowerCase()];
-  return names ? names[LANG_INDEX[currentLang()] ?? 2] : r;
+  const found = findRegion(r);
+  if (!found) return r;
+  const [ru, uz, tg, en] = found.row;
+  return ({ uz, tg, ru, en } as Record<string, string>)[currentLang()] ?? ru;
 }

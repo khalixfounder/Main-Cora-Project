@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { RegionFields } from "./region";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -128,12 +129,7 @@ export function InstallationForm({ customer, onClose, onSaved }: {
         <Field label={t("f.phone")}>
           <PhoneInput value={f.phone} onChange={(v) => setF((s) => ({ ...s, phone: v }))} />
         </Field>
-        <Field label={t("f.region")}>
-          <select className="input" value={f.region} onChange={set("region")}>
-            <option value="">—</option>
-            {settings?.regions.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
-          </select>
-        </Field>
+        <RegionFields value={f.region} onChange={(v) => setF((s) => ({ ...s, region: v }))} />
         <Field label={t("f.address")}>
           <input className="input" value={f.address} onChange={set("address")} />
         </Field>

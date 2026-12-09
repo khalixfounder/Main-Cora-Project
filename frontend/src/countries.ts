@@ -32,10 +32,12 @@ export function flag(iso: string): string {
 const OWN: Record<string, Record<string, string>> = {
   uz: {
     UZ: "O'zbekiston", TJ: "Tojikiston", KZ: "Qozog'iston", KG: "Qirg'iziston", TM: "Turkmaniston", AF: "Afg'oniston",
+    AZ: "Ozarbayjon", AM: "Armaniston", BY: "Belarus", MD: "Moldova",
     RU: "Rossiya", TR: "Turkiya", CN: "Xitoy", AE: "BAA", US: "AQSH", KR: "Janubiy Koreya", DE: "Germaniya", GB: "Buyuk Britaniya",
   },
   tg: {
     UZ: "Ӯзбекистон", TJ: "Тоҷикистон", KZ: "Қазоқистон", KG: "Қирғизистон", TM: "Туркманистон", AF: "Афғонистон",
+    AZ: "Озарбойҷон", AM: "Арманистон", BY: "Беларус", MD: "Молдова",
     RU: "Русия", TR: "Туркия", CN: "Чин", AE: "АМА", US: "ИМА", KR: "Кореяи Ҷанубӣ", DE: "Олмон", GB: "Британияи Кабир",
   },
 };
