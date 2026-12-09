@@ -4,12 +4,13 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { AccountSelect } from "./paycard";
 import { useAuth } from "../auth";
+import { MoneyInput } from "./money";
 import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, productLabel, regionLabel, toDateInput } from "../format";
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
 import { Field, Icon, Modal, SubBadge, useAction, useToast } from "./ui";
-import { checkDeal, ContractFields, emptyContract, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "./contract";
+import { checkDeal, ContractFields, emptyContract, feeExtras, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "./contract";
 import { PhoneActions, PhoneInput } from "./phone";
 
 /* ---------------------------------------------------------- currency pick */
@@ -93,6 +94,7 @@ export function InstallationForm({ customer, onClose, onSaved }: {
       if (problem) return toast(problem, true);
       payload.install_fee = parseAmount(fee.amount);
       payload.install_fee_currency = fee.currency;
+      Object.assign(payload, feeExtras(fee));
       const saved = await run(() => api.post<Customer>("/customers", payload), t("inst.added"));
       if (saved) {
         if (deal.has === "yes") await run(() => saveContract(saved.id, deal));
@@ -327,8 +329,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
         </div>
         <div className="form-grid">
           <Field label={`${t("pay.amount")} (${t(`curName.${currency}`)})`} required>
-            <input className="input" type="number" min={0.01} step="any" value={amount}
-              onChange={(e) => { setAmount(e.target.value); setAmountTouched(true); }} required />
+            <MoneyInput value={amount} onChange={(v) => { setAmount(v); setAmountTouched(true); }} required />
           </Field>
           <Field label={t("pay.method")}>
             <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
@@ -338,11 +339,12 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           <Field label={t("pay.paidAt")}>
             <input className="input" type="date" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
           </Field>
-          {provider !== "manual" ? (
+          <AccountSelect value={account} onChange={setAccount} method={provider} />
+          {provider !== "manual" && provider !== "card" && (
             <Field label={t("pay.link")}>
               <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
             </Field>
-          ) : <AccountSelect value={account} onChange={setAccount} />}
+          )}
           <Field label={t("f.notes")} full>
             <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>

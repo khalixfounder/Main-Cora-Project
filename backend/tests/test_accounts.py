@@ -1,3 +1,4 @@
+from tests.conftest import PASSWORD
 async def _customer(client, h) -> int:
     r = await client.post("/customers", json={"business_name": "Kassa test", "phone": "+992900001122"}, headers=h)
     assert r.status_code == 201, r.text
@@ -60,7 +61,7 @@ async def test_everything_lands_on_the_primary_card_with_balances_per_currency(c
     bad = await client.post("/accounts/transfers", json={"from_account_id": cash["id"], "to_account_id": cash["id"],
                                                          "amount": "1", "currency": "TJS"}, headers=h)
     assert bad.json()["error"]["code"] == "transfer_same"
-    assert (await client.delete(f"/accounts/{card['id']}", headers=h)).status_code == 204
+    assert (await client.delete(f"/accounts/{card['id']}", headers={**h, "X-Confirm-Password": PASSWORD})).status_code == 204
     closed = (await client.get("/accounts?include_closed=true", headers=h)).json()
     assert any(a["id"] == card["id"] and not a["is_active"] for a in closed["items"])
 

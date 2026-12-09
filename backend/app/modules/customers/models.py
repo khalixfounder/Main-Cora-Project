@@ -9,7 +9,7 @@ from app.core.db import Base, IdMixin, TimestampMixin, utcnow
 
 CUSTOMER_STATUSES = ("new", "active", "suspended", "blocked")
 SUBSCRIPTION_STATUSES = ("trial", "active", "overdue", "blocked")
-PAYMENT_PROVIDERS = ("manual", "bitopay", "atmos")
+PAYMENT_PROVIDERS = ("manual", "card", "bitopay", "atmos", "payme", "click", "uzum")
 PAYMENT_STATUSES = ("pending", "confirmed", "cancelled")
 
 
@@ -133,6 +133,14 @@ class Payment(IdMixin, TimestampMixin, Base):
     kind: Mapped[str] = mapped_column(String(16), default="subscription", server_default="subscription")
     # the company card or cash desk the money went to (the primary one when nobody chose)
     account_id: Mapped[int | None] = mapped_column(ForeignKey("payment_accounts.id", ondelete="SET NULL"), index=True)
+    # the photo or PDF of the receipt (bot_files key); every hand-entered payment should carry one
+    receipt_key: Mapped[str | None] = mapped_column(String(64))
+
+    @property
+    def receipt(self) -> str | None:
+        from app.modules.integrations import files
+
+        return files.link(self.receipt_key) if self.receipt_key else None
 
 
 class CustomerContract(IdMixin, Base):
@@ -153,3 +161,24 @@ class CustomerContract(IdMixin, Base):
     file_mime: Mapped[str | None] = mapped_column(String(100))
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PaymentDraft(IdMixin, Base):
+    """A payment a staff member is telling the bot about, filled in over a few messages
+    (receipt photo, who paid, for what, how much) until it can be booked."""
+
+    __tablename__ = "payment_drafts"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str | None] = mapped_column(Text)
+    receipt_key: Mapped[str | None] = mapped_column(String(64))
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    kind: Mapped[str | None] = mapped_column(String(16))  # subscription | installation
+    months: Mapped[int | None] = mapped_column(Integer)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str | None] = mapped_column(String(3))
+    candidates: Mapped[list | None] = mapped_column(JSONB)
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"))
+    state: Mapped[str] = mapped_column(String(16), default="open")  # open | done | dropped
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

@@ -8,7 +8,7 @@ from app.core.schemas import ORMModel
 
 CustomerStatus = Literal["new", "active", "suspended", "blocked"]
 SubscriptionStatus = Literal["trial", "active", "overdue", "blocked"]
-Provider = Literal["manual", "bitopay", "atmos"]
+Provider = Literal["manual", "card", "bitopay", "atmos", "payme", "click", "uzum"]
 Currency = Literal["TJS", "UZS", "USD"]
 Prices = dict[Currency, Annotated[Decimal, Field(ge=0)]]
 
@@ -94,6 +94,8 @@ class CustomerCreate(CustomerBase):
     business_name: str = Field(min_length=1, max_length=200)
     install_fee: InstallFee | None = None
     install_fee_currency: Currency | None = None
+    install_fee_provider: Provider | None = None
+    install_fee_account_id: int | None = None
     attached_user_id: int | None = Field(default=None, description="Bo'sh bo'lsa, yaratgan xodim")
     status: CustomerStatus = "new"
     # Set both for a customer who already pays (e.g. moved from another system);
@@ -211,6 +213,7 @@ class PaymentOut(ORMModel):
     created_at: datetime
     kind: str = "subscription"
     account_id: int | None = None
+    receipt: str | None = None
     customer_name: str | None = None
 
 
@@ -225,6 +228,8 @@ class PaymentCancelIn(BaseModel):
 class InstallFeeIn(BaseModel):
     amount: InstallFee
     currency: Currency
+    provider: Provider | None = None
+    account_id: int | None = None
 
 
 class ContractOut(ORMModel):

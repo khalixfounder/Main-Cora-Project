@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { MoneyInput } from "../components/money";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { CurrencySwitch } from "../components/installations";
@@ -81,8 +82,7 @@ function ExpenseModal({ expense, cats, onClose, onSaved }: {
     </>}>
       <form id="expense-form" className="form-grid" onSubmit={submit}>
         <Field label={t("exp.amount")} required>
-          <input className="input" type="number" min={0.01} step="any" inputMode="decimal" value={f.amount} autoFocus
-            onChange={(e) => setF({ ...f, amount: e.target.value })} required />
+          <MoneyInput value={f.amount} autoFocus onChange={(v) => setF({ ...f, amount: v })} required />
         </Field>
         <Field label={t("pay.currency")}>
           <CurrencySwitch value={f.currency} onChange={(c) => setF({ ...f, currency: c })} />

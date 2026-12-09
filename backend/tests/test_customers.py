@@ -1,3 +1,6 @@
+import base64
+
+from tests.conftest import PASSWORD
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
@@ -69,7 +72,15 @@ async def test_cancel_confirmed_payment_reverts_due_date(client, admin):
     trial_end = c["next_payment_at"]
     p = (await client.post(f"/customers/{c['id']}/payments", json={"amount": "300000", "confirm": True}, headers=h)).json()
     assert p["status"] == "confirmed"
+    # cancelling money asks for the person's own password: none, wrong, then right
     r = await client.post(f"/payments/{p['id']}/cancel", json={"reason": "Xato kiritildi"}, headers=h)
+    assert r.status_code == 428 and r.json()["error"]["code"] == "password_required"
+    r = await client.post(f"/payments/{p['id']}/cancel", json={"reason": "Xato"},
+                          headers={**h, "X-Confirm-Password": "b64:" + base64.b64encode(b"wrong-one").decode()})
+    assert r.status_code == 428 and r.json()["error"]["code"] == "bad_password"
+    assert (await client.get(f"/customers/{c['id']}/payments", headers=h)).json()[0]["status"] == "confirmed"
+    r = await client.post(f"/payments/{p['id']}/cancel", json={"reason": "Xato kiritildi"},
+                          headers={**h, "X-Confirm-Password": "b64:" + base64.b64encode(PASSWORD.encode()).decode()})
     assert r.status_code == 200
     c = (await client.get(f"/customers/{c['id']}", headers=h)).json()
     assert _dt(c["next_payment_at"]) == _dt(trial_end)

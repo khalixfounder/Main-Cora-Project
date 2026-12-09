@@ -11,6 +11,7 @@ import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { AuditRow, Customer, Page, Payment, Subscription, Tariff } from "../types";
 import { PhoneLine } from "../components/phone";
+import { useAccountNames } from "../components/paycard";
 
 function Hero({ c, subs }: { c: Customer; subs: Subscription[] }) {
   const { t } = useI18n();
@@ -48,6 +49,7 @@ export default function InstallationDetailPage() {
   const navigate = useNavigate();
   const { can, userName } = useAuth();
   const { t } = useI18n();
+  const accName = useAccountNames();
   const customer = useApi<Customer>(`/customers/${id}`);
   const subs = useApi<Subscription[]>(`/customers/${id}/subscriptions`);
   const payments = useApi<Payment[]>(can("payments.view") ? `/customers/${id}/payments` : null);
@@ -148,7 +150,7 @@ export default function InstallationDetailPage() {
                           <td className="nowrap">{fmtDate(p.paid_at ?? p.created_at)}</td>
                           <td className="mono nowrap"><b>{fmtMoney(p.amount, p.currency)}</b></td>
                           <td>{p.kind === "installation" ? <span className="chip kind-inst">{t("pay.kind.installation")}</span> : p.months ? <>{plural(p.months, "months.n")}{(p.bonus_months ?? 0) > 0 && <span className="badge bonus">+{p.bonus_months} {t("pay.bonus")}</span>}</> : "—"}</td>
-                          <td>{t(`provider.${p.provider}`)}</td>
+                          <td>{t(`provider.${p.provider}`)}{accName(p.account_id) && <div className="pay-acc">{accName(p.account_id)}</div>}</td>
                           <td><PaymentBadge status={p.status} /></td>
                           <td>{p.confirmed_by_id ? userName(p.confirmed_by_id) : "—"}</td>
                           <td className="right nowrap">

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.confirm import password_confirmed
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, require
 from app.core.errors import BusinessRuleError, NotFound
@@ -293,7 +294,7 @@ async def update_expense(exp_id: int, data: ExpenseUpdate, principal: Principal 
 
 @router.delete("/{exp_id}", status_code=204)
 async def delete_expense(exp_id: int, principal: Principal = Depends(require("expenses.manage")),
-                         session: AsyncSession = Depends(get_session)):
+                         session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)):
     e = await _editable(session, exp_id)
     e.deleted_at = utcnow()
     record(session, actor_id=principal.id, action="expense.delete", entity=e, before=snapshot(e))

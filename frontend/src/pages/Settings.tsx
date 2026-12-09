@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MoneyInput } from "../components/money";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Badge, ConfirmDelete, Field, Icon, Spinner, useAction, useToast } from "../components/ui";
@@ -81,8 +82,7 @@ function TariffsTab() {
                 </td>
                 {currencies.map((c) => (
                   <td key={c}>
-                    <input className="input" type="number" min={0} step="any" placeholder="—" value={r.prices?.[c] ?? ""}
-                      onChange={(e) => setPrice(r, c, e.target.value)} />
+                    <MoneyInput placeholder="—" value={r.prices?.[c] ?? ""} onChange={(v) => setPrice(r, c, v)} />
                     {r.months + (r.bonus_months ?? 0) > 1 && Number(r.prices?.[c]) > 0 && (
                       <div className="small muted" style={{ marginTop: 4 }}>{fmtMoney(Number(r.prices[c]) / (r.months + (r.bonus_months ?? 0)), c)} / {t("common.monthsShort")}</div>
                     )}
@@ -110,8 +110,8 @@ function TariffsTab() {
               <td><input className="input" type="number" min={0} max={60} value={newT.bonus} onChange={(e) => setNewT({ ...newT, bonus: e.target.value })} /></td>
               {currencies.map((c) => (
                 <td key={c}>
-                  <input className="input" type="number" min={0} placeholder={c} value={newT.prices[c] ?? ""}
-                    onChange={(e) => setNewT({ ...newT, prices: { ...newT.prices, [c]: e.target.value } })} />
+                  <MoneyInput placeholder={c} value={newT.prices[c] ?? ""}
+                    onChange={(v) => setNewT({ ...newT, prices: { ...newT.prices, [c]: v } })} />
                 </td>
               ))}
               <td />

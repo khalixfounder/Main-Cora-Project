@@ -90,8 +90,21 @@ export function qs(params?: Query): string {
   return s ? `?${s}` : "";
 }
 
-async function raw(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
+/** Asks the person for their own password (a modal in the app); null when they give up. */
+type PasswordAsk = (wrong: boolean) => Promise<string | null>;
+let askPassword: PasswordAsk | null = null;
+export function setPasswordPrompt(fn: PasswordAsk | null) { askPassword = fn; }
+
+function b64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+async function raw(method: string, path: string, body?: unknown, retry = true, password?: string): Promise<Response> {
   const headers: Record<string, string> = {};
+  if (password !== undefined) headers["X-Confirm-Password"] = `b64:${b64(password)}`;
   const form = body instanceof FormData;
   if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   if (tokens.access) headers.Authorization = `Bearer ${tokens.access}`;
@@ -101,7 +114,7 @@ async function raw(method: string, path: string, body?: unknown, retry = true): 
     body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
   });
   if (res.status === 401 && retry && !path.startsWith("/auth/login")) {
-    if (await tryRefresh()) return raw(method, path, body, false);
+    if (await tryRefresh()) return raw(method, path, body, false, password);
     tokens.clear();
     window.dispatchEvent(new Event("cora:logout"));
   }
@@ -109,9 +122,16 @@ async function raw(method: string, path: string, body?: unknown, retry = true): 
 }
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await raw(method, path, body);
+  let res = await raw(method, path, body);
+  let data: any = res.status === 204 ? null : await res.json().catch(() => null);
+  // Undoing money: the server wants the person's own password; ask, and try again until right or given up.
+  while (res.status === 428 && askPassword && (data?.error?.code === "password_required" || data?.error?.code === "bad_password")) {
+    const pw = await askPassword(data.error.code === "bad_password");
+    if (pw === null) throw new ApiError(428, "password_cancelled", t("pw.cancelled"));
+    res = await raw(method, path, body, true, pw);
+    data = res.status === 204 ? null : await res.json().catch(() => null);
+  }
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
   if (res.status === 403 && data?.error?.code === "telegram_required") window.dispatchEvent(new Event("cora:telegram-required"));
   if (!res.ok) throw toError(res.status, data);
   return data as T;

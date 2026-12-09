@@ -1,3 +1,4 @@
+from tests.conftest import PASSWORD
 """Installation fee kept apart from the subscription, contracts with files, Excel only for admins."""
 import io
 
@@ -19,7 +20,8 @@ async def test_install_fee_is_separate_from_subscription(client, admin):
     only = (await client.get("/payments", params={"kind": "installation"}, headers=h)).json()
     assert only["total"] == 1
     # changed later to 0: the payment is cancelled, the answer "0" stays
-    r = (await client.put(f"/customers/{c['id']}/install-fee", json={"amount": 0, "currency": "TJS"}, headers=h)).json()
+    r = (await client.put(f"/customers/{c['id']}/install-fee", json={"amount": 0, "currency": "TJS"},
+                          headers={**h, "X-Confirm-Password": PASSWORD})).json()
     assert r["install_fee"] == "0.00"
     assert (await client.get(f"/customers/{c['id']}/payments", headers=h)).json()[0]["status"] == "cancelled"
     assert (await client.put(f"/customers/{c['id']}/install-fee", json={"amount": -1, "currency": "TJS"},

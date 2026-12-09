@@ -100,7 +100,9 @@ export type Payment = {
   bonus_months?: number;
   amount: string;
   currency: string;
-  provider: "manual" | "bitopay" | "atmos";
+  provider: string;
+  account_id?: number | null;
+  receipt?: string | null;
   status: "pending" | "confirmed" | "cancelled";
   payment_url: string | null;
   paid_at: string | null;

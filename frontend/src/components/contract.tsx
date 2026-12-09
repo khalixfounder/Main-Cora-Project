@@ -1,11 +1,13 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { fmtDate, fmtDateTime, fmtMoney, fromDateInput, toDateInput } from "../format";
+import { fmtDate, fmtDateTime, fmtMoney, fromDateInput, PROVIDER_KEYS, toDateInput } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
-import type { Customer } from "../types";
+import type { Customer, Payment } from "../types";
 import { CurrencySwitch } from "./installations";
+import { MoneyInput } from "./money";
+import { AccountSelect } from "./paycard";
 import { Field, Icon, Modal, useAction } from "./ui";
 
 // "bione" is kept only so old contracts still read well; new ones pick from this list.
@@ -20,7 +22,12 @@ export type Contract = {
   file_mime: string | null; created_by_id: number | null; created_at: string;
 };
 
-export type FeeDraft = { amount: string; currency: string };
+export type FeeDraft = { amount: string; currency: string; provider?: string; account?: string };
+
+/** The method and account of an installation fee, as the API takes them. */
+export function feeExtras(fee: FeeDraft, prefix = "install_fee_"): Record<string, string | number | null> {
+  return { [`${prefix}provider`]: fee.provider || "manual", [`${prefix}account_id`]: fee.account ? Number(fee.account) : null };
+}
 export type ContractDraft = {
   has: "" | "yes" | "no"; number: string; signed_at: string; amount: string; currency: string;
   services: string[]; custom: string; notes: string; file: File | null;
@@ -81,8 +88,8 @@ export function InstallFeeField({ value, onChange }: { value: FeeDraft; onChange
       </div>
       <div className="deal-fee-row">
         <div className={`money-input${bad ? " invalid" : ""}`}>
-          <input className="input" inputMode="decimal" placeholder="0" value={value.amount}
-            onChange={(e) => onChange({ ...value, amount: e.target.value })} aria-label={t("deal.feeTitle")} required />
+          <MoneyInput placeholder="0" value={value.amount}
+            onChange={(v) => onChange({ ...value, amount: v })} aria-label={t("deal.feeTitle")} required />
           <span>{value.currency}</span>
         </div>
         <CurrencySwitch value={value.currency} onChange={(c) => onChange({ ...value, currency: c })} />
@@ -90,6 +97,16 @@ export function InstallFeeField({ value, onChange }: { value: FeeDraft; onChange
           {t("deal.nothingPaid")}
         </button>
       </div>
+      {Number(parseAmount(value.amount) ?? 0) > 0 && (
+        <div className="form-grid deal-fee-how">
+          <Field label={t("pay.method")}>
+            <select className="input" value={value.provider || "manual"} onChange={(e) => onChange({ ...value, provider: e.target.value })}>
+              {PROVIDER_KEYS.map((k) => <option key={k} value={k}>{t(`provider.${k}`)}</option>)}
+            </select>
+          </Field>
+          <AccountSelect value={value.account ?? ""} onChange={(v) => onChange({ ...value, account: v })} method={value.provider || "manual"} />
+        </div>
+      )}
     </div>
   );
 }
@@ -169,6 +186,7 @@ export function DealCard({ customer, onChanged }: { customer: Customer; onChange
   const { t } = useI18n();
   const { can, userName } = useAuth();
   const contracts = useApi<Contract[]>(`/customers/${customer.id}/contracts`);
+  const payments = useApi<Payment[]>(can("payments.view") ? `/customers/${customer.id}/payments` : null);
   const { busy, run } = useAction();
   const [editFee, setEditFee] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -179,8 +197,8 @@ export function DealCard({ customer, onChanged }: { customer: Customer; onChange
   const saveFee = async () => {
     const amount = parseAmount(fee.amount);
     if (amount === null) return;
-    const ok = await run(() => api.put(`/customers/${customer.id}/install-fee`, { amount, currency: fee.currency }), t("common.saved"));
-    if (ok) { setEditFee(false); onChanged(); }
+    const ok = await run(() => api.put(`/customers/${customer.id}/install-fee`, { amount, currency: fee.currency, ...feeExtras(fee, "") }), t("common.saved"));
+    if (ok) { setEditFee(false); payments.reload(); onChanged(); }
   };
   const addContract = async () => {
     const err = checkDeal({ amount: "0", currency: "TJS" }, draft, t);
@@ -209,7 +227,12 @@ export function DealCard({ customer, onChanged }: { customer: Customer; onChange
             : Number(customer.install_fee) === 0 ? <b>{t("deal.feeZero")}</b>
             : <b>{fmtMoney(customer.install_fee, customer.install_fee_currency ?? customer.currency)}</b>}
         </div>
-        {canEdit && can("payments.create") && <button className="btn sm" onClick={() => setEditFee(true)}>{customer.install_fee === null ? t("deal.enter") : t("common.edit")}</button>}
+        {canEdit && can("payments.create") && <button className="btn sm" onClick={() => {
+          const p = (payments.data ?? []).find((x) => x.kind === "installation" && x.status === "confirmed");
+          setFee({ amount: customer.install_fee ?? "", currency: customer.install_fee_currency ?? customer.currency,
+            provider: p?.provider ?? "manual", account: p?.account_id ? String(p.account_id) : "" });
+          setEditFee(true);
+        }}>{customer.install_fee === null ? t("deal.enter") : t("common.edit")}</button>}
       </div>
       {(contracts.data ?? []).length === 0 ? (
         <div className="deal-none"><Icon name="file" size={16} /> {t("deal.noContract")}</div>

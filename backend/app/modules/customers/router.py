@@ -9,11 +9,12 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.confirm import password_confirmed
 from app.core.config import get_settings
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, require, scope_filter
@@ -509,6 +510,7 @@ async def customer_subscriptions(
 async def put_install_fee(
     customer_id: int,
     data: s.InstallFeeIn,
+    request: Request,
     principal: Principal = Depends(require("customers.edit")),
     session: AsyncSession = Depends(get_session),
 ):
@@ -516,7 +518,12 @@ async def put_install_fee(
     if not principal.has("payments.create"):
         raise PermissionDenied(details={"permission": "payments.create"})
     customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit", lock=True)
-    await service.set_install_fee(session, principal, customer, data.amount, data.currency)
+    old = customer.install_fee or Decimal(0)
+    if old > 0 and (Decimal(data.amount) != old or data.currency != (customer.install_fee_currency or customer.currency)):
+        # money already booked is being lowered, moved or cancelled: the person confirms with their password
+        await password_confirmed(request, principal, session)
+    await service.set_install_fee(session, principal, customer, data.amount, data.currency,
+                                  provider=data.provider, account_id=data.account_id)
     await session.commit()
     return customer
 
@@ -782,6 +789,41 @@ async def _get_payment(session: AsyncSession, payment_id: int) -> Payment:
     return payment
 
 
+MAX_RECEIPT = 10 * 1024 * 1024
+
+
+async def store_receipt(session: AsyncSession, payment: Payment, data: bytes, name: str | None, user_id: int | None) -> None:
+    """Keep a photo or PDF as the payment's receipt (also used by the bot)."""
+    from app.modules.chats.avatars import image_mime
+    from app.modules.integrations import files
+
+    if len(data) > MAX_RECEIPT:
+        raise files.FileTooLarge("The file is larger than 10 MB")
+    mime = image_mime(data) or ("application/pdf" if data[:5] == b"%PDF-" else None)
+    if mime is None:
+        raise BusinessRuleError("Send a photo (JPG, PNG, WebP) or a PDF", code="bad_receipt")
+    stored = await files.save(session, data, conversation_id=f"payment:{payment.id}",
+                              kind="photo" if mime.startswith("image/") else "document",
+                              mime=mime, name=name or "receipt", direction="receipt", created_by_id=user_id)
+    payment.receipt_key = stored.key
+
+
+@payments_router.put("/{payment_id}/receipt", response_model=s.PaymentOut)
+async def set_payment_receipt(
+    payment_id: int,
+    file: UploadFile = File(...),
+    principal: Principal = Depends(require("payments.create")),
+    session: AsyncSession = Depends(get_session),
+):
+    """The receipt of a payment: a photo or a PDF, up to 10 MB."""
+    payment = await _get_payment(session, payment_id)
+    await service.get_customer_scoped(session, principal, payment.customer_id, "payments.create")
+    await store_receipt(session, payment, await file.read(MAX_RECEIPT + 1), file.filename, principal.id)
+    record(session, actor_id=principal.id, action="payment.receipt", entity=payment)
+    await session.commit()
+    return payment
+
+
 @payments_router.post("/{payment_id}/confirm", response_model=s.PaymentOut)
 async def confirm_payment(
     payment_id: int,
@@ -800,6 +842,7 @@ async def cancel_payment(
     data: s.PaymentCancelIn,
     principal: Principal = Depends(require("payments.confirm")),
     session: AsyncSession = Depends(get_session),
+    _pw: None = Depends(password_confirmed),
 ):
     payment = await _get_payment(session, payment_id)
     await service.cancel_payment(session, principal, payment, data.reason)

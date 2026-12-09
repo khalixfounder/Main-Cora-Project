@@ -227,6 +227,16 @@ async def staff_link(request: Request, session: AsyncSession = Depends(get_sessi
             "text": sec.LINKED_TEXTS.get(lang, sec.LINKED_TEXTS["ru"]).format(name=user.full_name)}
 
 
+@router.post("/bot/staff/payment")
+async def staff_payment(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    """A message (text, receipt photo or a button press) from a linked staff member's private chat with the bot.
+    Signed by the bot. Answers {staff: false} for everyone else, so the bot carries on as usual."""
+    from app.modules.integrations import staff_pay
+
+    data = await _signed(request, max_body=14 * 1024 * 1024)
+    return await staff_pay.handle(session, data)
+
+
 @router.post("/bot/commands/pull")
 async def pull_commands(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
     await _signed(request)

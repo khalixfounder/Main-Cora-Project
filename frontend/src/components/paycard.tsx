@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useAuth } from "../auth";
 import { fmtMoney } from "../format";
 import { useApi } from "../hooks";
@@ -114,22 +115,68 @@ export function BankCard({ acc, masked = true, selected, onClick, showBalance = 
   );
 }
 
-/** "Which card or cash desk": shown only to those who see the accounts; empty means the primary one. */
-export function AccountSelect({ value, onChange, full }: { value: string; onChange: (v: string) => void; full?: boolean }) {
+/** Which kinds of account fit a payment method: cash goes to a cash desk, a card payment to a card. */
+export function kindsFor(method: string | undefined): string[] | null {
+  if (method === "manual" || method === "cash") return ["cash"];
+  if (method === "card") return ["card", "bank", "wallet"];
+  return null;
+}
+
+/** "Which card or cash desk": shown only to those who see the accounts. With a method, only the
+ *  accounts that fit it are offered and the best one is picked; the chosen account is shown below. */
+export function AccountSelect({ value, onChange, full, method, preview = true }: {
+  value: string; onChange: (v: string) => void; full?: boolean; method?: string; preview?: boolean;
+}) {
   const { t } = useI18n();
   const { can } = useAuth();
   const list = useApi<{ items: Account[] }>(can("accounts.view") ? "/accounts" : null);
-  const items = list.data?.items ?? [];
+  const all = (list.data?.items ?? []).filter((a) => a.is_active);
+  const kinds = kindsFor(method);
+  const fitting = kinds ? all.filter((a) => kinds.includes(a.kind)) : all;
+  const items = (fitting.length ? fitting : all).slice().sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+  const best = items[0];
+  const chosen = items.find((a) => String(a.id) === value);
+  useEffect(() => {
+    if (best && !chosen) onChange(String(best.id));
+  }, [best?.id, chosen?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!items.length) return null;
-  const primary = items.find((a) => a.is_primary);
+  const shown = chosen ?? best;
   return (
     <Field label={t("acc.where")} full={full}>
-      <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{primary ? `★ ${primary.name}${primary.card_number ? ` · ${fmtCard(primary.card_number, true)}` : ""}` : t("acc.none")}</option>
-        {items.filter((a) => !a.is_primary).map((a) => (
-          <option key={a.id} value={a.id}>{a.name}{a.card_number ? ` · ${fmtCard(a.card_number, true)}` : ""}</option>
+      <select className="input" value={shown ? String(shown.id) : ""} onChange={(e) => onChange(e.target.value)}>
+        {items.map((a) => (
+          <option key={a.id} value={a.id}>{a.is_primary ? "★ " : ""}{a.name}{a.card_number ? ` · ${fmtCard(a.card_number, true)}` : ""}</option>
         ))}
       </select>
+      {kinds && !fitting.length && <span className="hint">{t(kinds.includes("cash") ? "acc.noCashDesk" : "acc.noCard")}</span>}
+      {preview && shown && <AccountChip acc={shown} />}
     </Field>
   );
+}
+
+/** One line under the picker: which card or desk the money lands on. */
+export function AccountChip({ acc }: { acc: Account | Requisites }) {
+  const { t } = useI18n();
+  const brand = cardBrand(acc.card_number);
+  return (
+    <span className="acc-chip">
+      <span className="acc-chip-card" style={{ background: cardBackground(acc) }}>
+        {acc.kind === "card" ? <span className="bc-chip" /> : <Icon name={KIND_ICON[acc.kind] ?? "card"} size={14} />}
+      </span>
+      <span className="acc-chip-text">
+        <b>{acc.card_number ? fmtCard(acc.card_number, true) : t(`acc.kind.${acc.kind}`)}</b>
+        <small>{[brand?.name ?? acc.bank, acc.holder || acc.name].filter(Boolean).join(" · ")}</small>
+      </span>
+    </span>
+  );
+}
+
+/** id → "Main card · •••• 1234", for showing where each payment landed. */
+export function useAccountNames(): (id: number | null | undefined) => string {
+  const { can } = useAuth();
+  const list = useApi<{ items: Account[] }>(can("accounts.view") ? "/accounts" : null);
+  return (id) => {
+    const a = id ? (list.data?.items ?? []).find((x) => x.id === id) : undefined;
+    return a ? `${a.name}${a.card_number ? ` · ${fmtCard(a.card_number, true)}` : ""}` : "";
+  };
 }

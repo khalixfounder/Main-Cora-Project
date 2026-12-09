@@ -1797,3 +1797,22 @@ button.bank-card:hover { transform: translateY(-3px) rotate(-0.3deg); box-shadow
 .am-ico.card { background: #c98a04; }
 @media (max-width: 1000px) { .acc-detail, .acc-form-wrap { grid-template-columns: 1fr; } .acc-side { position: static; } .acc-preview { position: static; max-width: 340px; } }
 @media (max-width: 640px) { .bc-number { font-size: 16px; } .acc-move { padding: 10px 14px; gap: 10px; } }
+
+/* ---------- chosen account under the picker, money confirm ---------- */
+.acc-chip { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border-radius: 12px;
+  background: var(--surface-2, #f4f7fb); border: 1px solid var(--border); }
+.acc-chip-card { width: 42px; height: 28px; border-radius: 6px; display: grid; place-items: center; color: #fff; flex: none;
+  box-shadow: 0 2px 6px rgba(15, 30, 60, .18); }
+.acc-chip-card .bc-chip { width: 12px; height: 9px; border-radius: 2px; }
+.acc-chip-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.acc-chip-text b { font-size: 13.5px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.acc-chip-text small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deal-fee-how { margin-top: 12px; }
+.pw-gate-head { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 12px; background: #fff4f2; color: #9b2c1f; }
+.pw-gate-head small { display: block; color: var(--text-2); margin-top: 2px; font-size: 12.5px; }
+.pw-gate-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: #fde2dd; flex: none; }
+.pw-gate-input { position: relative; }
+.pw-gate-input .input { padding-right: 44px; }
+.pw-gate-input .icon-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+.field .hint.err { color: var(--danger, #d93025); font-weight: 600; }
+.pay-acc { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }

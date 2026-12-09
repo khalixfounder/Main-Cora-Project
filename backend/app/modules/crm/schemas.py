@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
 from app.core.schemas import ORMModel
-from app.modules.customers.schemas import Currency, CustomerBase, InstallFee
+from app.modules.customers.schemas import Currency, CustomerBase, InstallFee, Provider
 
 StageKind = Literal["open", "won", "lost"]
 LeadStatus = Literal["open", "won", "lost"]
@@ -160,6 +160,8 @@ class ConvertIn(CustomerBase):
     business_name: str | None = Field(default=None, max_length=200)
     install_fee: InstallFee | None = None
     install_fee_currency: Currency | None = None
+    install_fee_provider: Provider | None = None
+    install_fee_account_id: int | None = None
     attached_user_id: int | None = None
 
 

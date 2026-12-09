@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { MoneyInput } from "../components/money";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -73,7 +74,7 @@ function EmployeeForm({ employee, onClose, onSaved }: { employee: Employee | nul
         <Field label={t("hr.position")}><input className="input" value={f.position} onChange={set("position")} placeholder={t("hr.positionHint")} /></Field>
         <Field label={t("hr.department")}><input className="input" value={f.department} onChange={set("department")} /></Field>
         <Field label={t("hr.salary")}>
-          <input className="input" type="number" min={0} step="any" inputMode="decimal" value={f.salary} onChange={set("salary")} />
+          <MoneyInput value={f.salary} onChange={(v) => setF((s) => ({ ...s, salary: v }))} />
         </Field>
         <Field label={t("pay.currency")}><CurrencySwitch value={f.currency} onChange={(c) => setF((s) => ({ ...s, currency: c }))} /></Field>
         <Field label={t("hr.payDay")}><input className="input" type="number" min={1} max={31} value={f.pay_day} onChange={set("pay_day")} placeholder="10" /></Field>
@@ -132,8 +133,7 @@ function EntryForm({ employee, kind, period, onClose, onSaved }: {
           </select>
         </Field>
         <Field label={`${t("exp.amount")} (${employee.currency})`} required>
-          <input className="input" type="number" min={0.01} step="any" inputMode="decimal" value={f.amount} autoFocus
-            onChange={(e) => setF({ ...f, amount: e.target.value })} required />
+          <MoneyInput value={f.amount} autoFocus onChange={(v) => setF({ ...f, amount: v })} required />
         </Field>
         <Field label={t("hr.period")}><input className="input" type="month" value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} required /></Field>
         <Field label={t("exp.date")}><input className="input" type="date" value={f.paid_on} onChange={(e) => setF({ ...f, paid_on: e.target.value })} /></Field>

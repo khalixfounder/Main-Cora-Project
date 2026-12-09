@@ -1,3 +1,4 @@
+import { PasswordGate } from "./components/password";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
@@ -51,6 +52,8 @@ export default function App() {
   if (!me) return <LoginPage />;
   if (me.security_warning === "link_telegram") return <TelegramGate />;
   return (
+    <>
+    <PasswordGate />
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
@@ -77,5 +80,6 @@ export default function App() {
         <Route path="*" element={<Empty>{t("common.pageNotFound")}</Empty>} />
       </Route>
     </Routes>
+    </>
   );
 }

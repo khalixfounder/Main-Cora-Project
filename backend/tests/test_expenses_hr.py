@@ -1,3 +1,4 @@
+from tests.conftest import PASSWORD
 async def test_expenses_in_three_currencies_by_category(client, admin, sales):
     _, h = admin
     _, hs = sales
@@ -18,7 +19,7 @@ async def test_expenses_in_three_currencies_by_category(client, admin, sales):
     assert (await client.get("/expenses", headers=hs)).status_code == 403
     one = lst["items"][0]["id"]
     assert (await client.patch(f"/expenses/{one}", json={"amount": "3100"}, headers=h)).json()["amount"] == "3100.00"
-    assert (await client.delete(f"/expenses/{one}", headers=h)).status_code == 204
+    assert (await client.delete(f"/expenses/{one}", headers={**h, "X-Confirm-Password": PASSWORD})).status_code == 204
     rep = (await client.get("/reports/subscriptions?month=2026-12", headers=h)).json()
     assert "expenses" in rep and "profit" in rep
 
@@ -51,7 +52,7 @@ async def test_payroll_month_advance_bonus_fine_and_pay(client, admin):
     assert len(card["entries"]) == 4
     # removing a mistaken advance removes its expense too
     adv = next(x for x in card["entries"] if x["kind"] == "advance")
-    assert (await client.delete(f"/hr/entries/{adv['id']}", headers=h)).status_code == 204
+    assert (await client.delete(f"/hr/entries/{adv['id']}", headers={**h, "X-Confirm-Password": PASSWORD})).status_code == 204
     ex = (await client.get("/expenses?date_from=2026-12-01&date_to=2026-12-31", headers=h)).json()
     assert ex["totals"]["TJS"] == "2300.00"
 

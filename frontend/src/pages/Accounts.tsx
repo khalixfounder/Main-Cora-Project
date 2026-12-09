@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { MoneyInput } from "../components/money";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -80,8 +81,7 @@ function AccountModal({ acc, onClose, onSaved }: { acc: Account | null; onClose:
           </Field>
           <Field label={t("acc.mainCurrency")}><CurrencySwitch value={f.currency} onChange={(c) => setF({ ...f, currency: c })} /></Field>
           <Field label={t("acc.opening")} hint={t("acc.openingHint")}>
-            <input className="input" type="number" step="any" inputMode="decimal" value={f.opening_balance}
-              onChange={(e) => setF({ ...f, opening_balance: e.target.value })} placeholder="0" />
+            <MoneyInput allowNegative value={f.opening_balance} onChange={(v) => setF({ ...f, opening_balance: v })} placeholder="0" />
           </Field>
           <Field label={t("acc.color")} full>
             <div className="acc-colors">
@@ -138,7 +138,7 @@ function TransferModal({ accounts, from, onClose, onSaved }: { accounts: Account
           </select>
         </Field>
         <Field label={t("exp.amount")} required>
-          <input className="input" type="number" min={0.01} step="any" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} required autoFocus />
+          <MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} required autoFocus />
         </Field>
         <Field label={t("pay.currency")}><CurrencySwitch value={f.currency} onChange={(c) => setF({ ...f, currency: c })} /></Field>
         <Field label={t("exp.date")}><input className="input" type="date" value={f.moved_on} onChange={(e) => setF({ ...f, moved_on: e.target.value })} /></Field>

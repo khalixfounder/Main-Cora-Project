@@ -8,6 +8,7 @@ import { fmtMoney, plural, PROVIDER_KEYS, TZ } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
+import { useAccountNames } from "../components/paycard";
 import type { Page, Payment } from "../types";
 
 const LIMIT = 50;
@@ -23,7 +24,7 @@ type Summary = {
   prev_month: { sums: Money; count: number };
 };
 
-const PROVIDER_ICON: Record<string, string> = { manual: "wallet", bitopay: "card", atmos: "card" };
+const PROVIDER_ICON: Record<string, string> = { manual: "wallet", card: "card", payme: "card", click: "card", uzum: "card", bitopay: "card", atmos: "card" };
 const DATE = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" });
 const TIME = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 
@@ -78,6 +79,7 @@ function trend(now: Money | undefined, prev: Money | undefined): number | null {
 export default function PaymentsPage() {
   const { can, userName } = useAuth();
   const { t } = useI18n();
+  const accName = useAccountNames();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -260,6 +262,7 @@ export default function PaymentsPage() {
                           <span className={`method m-${p.provider}`}>
                             <Icon name={PROVIDER_ICON[p.provider] ?? "card"} size={14} /> {t(`provider.${p.provider}`)}
                           </span>
+                          {accName(p.account_id) && <div className="pay-acc">{accName(p.account_id)}</div>}
                         </td>
                         <td className="nowrap">
                           <div className="due-date">{DATE.format(when)}</div>

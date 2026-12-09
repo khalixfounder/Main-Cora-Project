@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.confirm import password_confirmed
 from app.core.db import get_session
 from app.core.deps import Principal, require
 from app.core.errors import BusinessRuleError, Conflict, NotFound
@@ -286,7 +287,7 @@ async def add_entry(emp_id: int, data: EntryIn, principal: Principal = Depends(r
 
 @router.delete("/entries/{entry_id}", status_code=204)
 async def delete_entry(entry_id: int, principal: Principal = Depends(require("hr.manage")),
-                       session: AsyncSession = Depends(get_session)):
+                       session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)):
     """A mistaken entry: removed together with its expense."""
     x = await session.get(PayrollEntry, entry_id)
     if x is None:

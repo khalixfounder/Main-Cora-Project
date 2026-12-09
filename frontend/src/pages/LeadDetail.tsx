@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { ChatCard } from "../components/chat";
 import { TaskList } from "../components/tasks";
 import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
-import { checkDeal, ContractFields, emptyContract, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "../components/contract";
+import { checkDeal, ContractFields, emptyContract, feeExtras, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "../components/contract";
 import { fmtDateTime, productLabel, regionLabel, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
@@ -222,7 +222,7 @@ export default function LeadDetailPage() {
                   const problem = checkDeal(fee, deal, t);
                   if (problem) return toast(problem, true);
                   const r = await run(() => api.post<{ customer_id: number }>(`/leads/${l.id}/convert`, {
-                    business_name: bizName, install_fee: parseAmount(fee.amount), install_fee_currency: fee.currency,
+                    business_name: bizName, install_fee: parseAmount(fee.amount), install_fee_currency: fee.currency, ...feeExtras(fee),
                   }), t("lead.converted"));
                   if (r) {
                     if (deal.has === "yes") await run(() => saveContract(r.customer_id, deal));

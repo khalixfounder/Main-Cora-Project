@@ -88,6 +88,8 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
     sub_status = data.pop("subscription_status", None)
     install_fee = data.pop("install_fee", None)
     install_currency = data.pop("install_fee_currency", None)
+    install_provider = data.pop("install_fee_provider", None)
+    install_account = data.pop("install_fee_account_id", None)
     # The free trial runs from the installation day.
     data["installed_at"] = data.get("installed_at") or now
     data["installed_by_id"] = data.get("installed_by_id") or principal.id
@@ -131,7 +133,8 @@ async def create_customer(session: AsyncSession, principal: Principal, data: dic
         trial.customer_id = customer.id
         session.add(trial)
     if install_fee is not None:
-        await set_install_fee(session, principal, customer, install_fee, install_currency or customer.currency, audit=False)
+        await set_install_fee(session, principal, customer, install_fee, install_currency or customer.currency, audit=False,
+                              provider=install_provider, account_id=install_account)
     record(session, actor_id=principal.id, action="customer.create", entity=customer, after=snapshot(customer))
     if attached_user_id != principal.id:
         await notify(
@@ -178,9 +181,12 @@ async def set_blocked(session: AsyncSession, principal: Principal, customer: Cus
 
 
 async def set_install_fee(session: AsyncSession, principal: Principal, customer: Customer, amount: Decimal,
-                          currency: str, audit: bool = True) -> Payment | None:
+                          currency: str, audit: bool = True, provider: str | None = None,
+                          account_id: int | None = None) -> Payment | None:
     """Record what was paid for the installation itself: one confirmed "installation" payment,
     kept apart from the subscription (it never moves the paid-until date). 0 means nothing was paid."""
+    from app.modules.accounts.router import resolve_account  # noqa: PLC0415  (accounts imports customers)
+
     now = utcnow()
     amount = Decimal(amount).quantize(Decimal("0.01"))
     before = snapshot(customer)
@@ -190,17 +196,24 @@ async def set_install_fee(session: AsyncSession, principal: Principal, customer:
         Payment.customer_id == customer.id, Payment.kind == "installation", Payment.status == "confirmed")
         .order_by(Payment.id.desc()).with_for_update())
     if amount > 0:
+        account = await resolve_account(session, account_id) if (account_id or payment is None) else None
         if payment is None:
-            payment = Payment(customer_id=customer.id, kind="installation", status="confirmed", provider="manual",
+            payment = Payment(customer_id=customer.id, kind="installation", status="confirmed", provider=provider or "manual",
+                              account_id=account,
                               amount=amount, currency=currency, paid_at=customer.installed_at or now,
                               confirmed_by_id=principal.id, confirmed_at=now, created_by_id=principal.id,
                               note="Ustanovka to'lovi")
             session.add(payment)
             await session.flush()
             record(session, actor_id=principal.id, action="payment.create", entity=payment, after=snapshot(payment))
-        elif payment.amount != amount or payment.currency != currency:
+        elif (payment.amount != amount or payment.currency != currency
+              or (provider and payment.provider != provider) or (account and payment.account_id != account)):
             pb = snapshot(payment)
             payment.amount, payment.currency = amount, currency
+            if provider:
+                payment.provider = provider
+            if account:
+                payment.account_id = account
             record(session, actor_id=principal.id, action="payment.update", entity=payment, before=pb, after=snapshot(payment))
     elif payment is not None:
         pb = snapshot(payment)

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.confirm import password_confirmed
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, get_principal, require
 from app.core.errors import BusinessRuleError, NotFound
@@ -260,7 +261,7 @@ async def attach_unassigned(acc_id: int, principal: Principal = Depends(require(
 
 @router.delete("/{acc_id}", status_code=204)
 async def delete_account(acc_id: int, principal: Principal = Depends(require("accounts.manage")),
-                         session: AsyncSession = Depends(get_session)) -> None:
+                         session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)) -> None:
     """An account with movements is closed (kept for history); an empty one is removed."""
     acc = await _get(session, acc_id)
     used = (await session.scalar(select(func.count()).select_from(Payment).where(Payment.account_id == acc.id)) or 0) \
@@ -338,7 +339,7 @@ async def create_transfer(data: TransferIn, principal: Principal = Depends(requi
 
 @router.delete("/transfers/{transfer_id}", status_code=204)
 async def delete_transfer(transfer_id: int, principal: Principal = Depends(require("accounts.manage")),
-                          session: AsyncSession = Depends(get_session)) -> None:
+                          session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)) -> None:
     t = await session.get(AccountTransfer, transfer_id)
     if not t:
         raise NotFound("Transfer not found")
