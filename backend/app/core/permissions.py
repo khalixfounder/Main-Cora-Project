@@ -36,6 +36,11 @@ PERMISSIONS: dict[str, str] = {
     # Support (Cora AI bot problem reports)
     "support.view": "Muammolarni (support) ko'rish",
     "support.manage": "Muammoni olish, yopish va topshirish",
+    # Money out and people
+    "expenses.view": "Xarajatlarni ko'rish",
+    "expenses.manage": "Xarajat kiritish va tahrirlash",
+    "hr.view": "HR: xodimlar, oyliklar va ta'tillarni ko'rish",
+    "hr.manage": "HR: oylik, avans, mukofot, jarima va ta'tillarni kiritish",
     # M10 / M11
     "reports.view": "Hisobotlarni ko'rish",
     "export.data": "Ma'lumotni eksport qilish",
@@ -106,7 +111,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         "permissions": {
             "customers.view": "all", "payments.view": "all", "payments.create": "all",
             "payments.confirm": "all", "tariffs.manage": "all", "reports.view": "all",
-            "users.view": "all",
+            "users.view": "all", "expenses.view": "all", "expenses.manage": "all", "hr.view": "all",
         },
     },
     "viewer": {

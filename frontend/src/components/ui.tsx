@@ -30,6 +30,7 @@ const PATHS: Record<string, string> = {
   clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2",
   send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
   bot: "M12 8V4H8M4 8h16v12H4zM2 14h2M20 14h2M9 13v2M15 13v2",
+  briefcase: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M11 13v2h2v-2",
   wallet: "M3 7h15a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zM3 7l12-4v4M17 14h.01",
   trend: "M3 17l6-6 4 4 8-8M15 7h6v6",
   calendar: "M3 5h18v16H3zM16 3v4M8 3v4M3 10h18",

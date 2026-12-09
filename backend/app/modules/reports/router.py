@@ -1,5 +1,6 @@
 """Basic reports for F1 (M3 monthly billing, lead funnel). Full M10 comes in F7."""
 
+from decimal import Decimal
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -97,6 +98,15 @@ async def subscriptions_report(
         .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end,
                Payment.bonus_months > 0)
     )).one()
+    # Money out in the same month and what is left: revenue − expenses, per currency.
+    from app.modules.expenses.models import Expense
+
+    local_start, local_end = start.astimezone(tz).date(), (end.astimezone(tz).date())
+    spent = dict((await session.execute(
+        select(Expense.currency, func.sum(Expense.amount))
+        .where(Expense.deleted_at.is_(None), Expense.spent_on >= local_start, Expense.spent_on < local_end)
+        .group_by(Expense.currency)
+    )).all())
     mrr = await _mrr(session)
     expected = await _expected(
         session, live, Customer.subscription_status.in_(("trial", "active", "overdue")),
@@ -116,8 +126,10 @@ async def subscriptions_report(
     )
     return {
         "month": f"{year:04d}-{mon:02d}",
-        "revenue": _by_currency(revenue.all()),
+        "revenue": (rev := _by_currency(revenue.all())),
+        "profit": {c: f"{Decimal(rev.get(c, 0)) - Decimal(spent.get(c, 0)):.2f}" for c in sorted(set(rev) | set(spent))},
         "payments_count": payments_count or 0,
+        "expenses": {c: f"{v:.2f}" for c, v in sorted(spent.items())},
         "bonus_months": int(bonus[0]),
         "bonus_payments": bonus[1],
         "mrr": mrr,

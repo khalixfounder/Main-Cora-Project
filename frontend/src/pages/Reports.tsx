@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { ErrorBox, Spinner } from "../components/ui";
-import { fmtMoneyMap, regionLabel, sourceLabel } from "../format";
+import { fmtMoney, fmtMoneyMap, regionLabel, sourceLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { SubStatus } from "../types";
@@ -12,6 +13,8 @@ type SubReport = {
   payments_count: number;
   bonus_months?: number;
   bonus_payments?: number;
+  expenses?: Record<string, string>;
+  profit?: Record<string, string>;
   mrr: Record<string, string>;
   expected_payments: Record<string, string>;
   overdue_amount: Record<string, string>;
@@ -61,6 +64,7 @@ export default function ReportsPage() {
   const { t } = useI18n();
   const [month, setMonth] = useState(currentMonth());
   const subs = useApi<SubReport>("/reports/subscriptions", { month });
+  const navigate = useNavigate();
   const [from, to] = (() => {
     const [y, m] = month.split("-").map(Number);
     const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
@@ -85,6 +89,15 @@ export default function ReportsPage() {
             <div className="card stat"><div className="label">{t("rep.expected")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.expected_payments)}</div><div className="hint">{t("rep.expected.hint")}</div></div>
             <div className="card stat"><div className="label">{t("rep.debt")}</div><div className="value" style={{ fontSize: 20, color: "var(--danger)" }}>{fmtMoneyMap(subs.data.overdue_amount)}</div></div>
           </div>
+          {subs.data.expenses && (
+            <div className="grid grid-2" style={{ marginBottom: 16 }}>
+              <div className="card stat clickable" onClick={() => navigate("/expenses")}><div className="label">{t("rep.expenses")}</div><div className="value" style={{ fontSize: 20 }}>{fmtMoneyMap(subs.data.expenses)}</div><div className="hint">{t("rep.expensesHint")}</div></div>
+              <div className="card stat"><div className="label">{t("rep.profit")}</div><div className="value" style={{ fontSize: 20 }}>
+                {Object.entries(subs.data.profit ?? {}).map(([c, v], i) => <span key={c} style={{ color: Number(v) < 0 ? "var(--danger)" : "var(--success)" }}>{i ? " · " : ""}{fmtMoney(v, c)}</span>)}
+                {Object.keys(subs.data.profit ?? {}).length === 0 && fmtMoneyMap({})}
+              </div><div className="hint">{t("rep.profitHint")}</div></div>
+            </div>
+          )}
           <div className="grid grid-3" style={{ marginBottom: 16 }}>
             <div className="card stat"><div className="label">{t("rep.newInstallations")}</div><div className="value">{subs.data.new_customers}</div></div>
             <div className="card stat"><div className="label">{t("rep.churn")}</div><div className="value">{subs.data.churned_customers}</div></div>

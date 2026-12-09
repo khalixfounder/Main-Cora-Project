@@ -305,3 +305,35 @@ textarea.input { resize: vertical; min-height: 72px; }
 .country-row.on { background: var(--accent-50); color: var(--accent); }
 .country-row.sep { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; margin-bottom: 4px; }
 .country-row .grow { flex: 1; }
+
+/* ------------------------------------------------------------------ expenses & HR */
+.exp-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.exp-filters .search-box { min-width: 200px; }
+.exp-totals { margin-bottom: 14px; }
+.stat.dim { opacity: 0.55; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.exp-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.exp-cat { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.exp-cat:hover { border-color: var(--border-2); }
+.exp-cat.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.exp-cat b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cat-chip { display: inline-flex; align-items: center; gap: 6px; }
+.cat-color { width: 32px; height: 32px; padding: 0; border: 1px solid var(--border-2); border-radius: 8px; background: none; cursor: pointer; flex: none; }
+.pos { color: var(--success); }
+.neg { color: var(--danger); }
+.ok { color: var(--success); }
+.hr-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.hr-head .right { text-align: right; margin-left: auto; }
+.hr-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 16px; margin: 0; }
+.hr-facts dt { font-size: 12px; color: var(--muted); }
+.hr-facts dd { margin: 2px 0 0; font-weight: 500; word-break: break-word; }
+.hr-kind { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--bg); color: var(--text-2); }
+.hr-kind.k-salary { background: var(--success-50); color: var(--success); }
+.hr-kind.k-advance { background: #e8f0fe; color: #2563eb; }
+.hr-kind.k-bonus { background: #f3e8ff; color: #7c3aed; }
+.hr-kind.k-deduction, .hr-kind.a-sick { background: var(--danger-50); color: var(--danger); }
+.hr-kind.a-vacation { background: #e8f0fe; color: #2563eb; }
+.hr-kind.a-trip { background: var(--warning-50); color: var(--warning); }
+.hr-abs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.hr-sheet td, .hr-sheet th { font-variant-numeric: tabular-nums; }
+tr.row-now td { background: var(--warning-50); }

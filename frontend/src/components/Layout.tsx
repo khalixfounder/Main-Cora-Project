@@ -79,6 +79,13 @@ export function Layout() {
       ],
     },
     {
+      title: t("nav.group.finance"),
+      items: [
+        { to: "/expenses", label: t("nav.expenses"), icon: "wallet", perm: "expenses.view" },
+        { to: "/hr", label: t("nav.hr"), icon: "briefcase", perm: "hr.view" },
+      ],
+    },
+    {
       title: t("nav.group.admin"),
       items: [
         { to: "/analytics", label: t("nav.analytics"), icon: "trend", perm: "reports.view" },
@@ -166,6 +173,8 @@ const QUICK: { to: string; label: string; icon: string; perm: string | string[] 
   { to: "/debtors", label: "nav.debtors", icon: "alert", perm: "customers.view" },
   { to: "/tasks", label: "nav.tasks", icon: "check", perm: "tasks.view" },
   { to: "/analytics", label: "nav.analytics", icon: "trend", perm: "reports.view" },
+  { to: "/expenses", label: "nav.expenses", icon: "wallet", perm: "expenses.view" },
+  { to: "/hr", label: "nav.hr", icon: "briefcase", perm: "hr.view" },
 ];
 
 /** Ctrl/Cmd+K: find an installation, lead, ticket or person; arrows move, Enter opens. */
