@@ -8,7 +8,9 @@ import type { Customer } from "../types";
 import { CurrencySwitch } from "./installations";
 import { Field, Icon, Modal, useAction } from "./ui";
 
-export const SERVICES = ["erp", "pos", "bione", "setup", "training", "migration", "hardware", "support", "integration"] as const;
+// "bione" is kept only so old contracts still read well; new ones pick from this list.
+export const SERVICES = ["erp", "pos", "crm", "production", "distribution", "logistics", "warehouse", "hr",
+  "setup", "training", "migration", "hardware", "support", "integration"] as const;
 const FILE_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx";
 const MAX_MB = 15;
 

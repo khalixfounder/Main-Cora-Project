@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { CustomerTable, InstallationForm } from "../components/installations";
 import { ErrorBox, Icon, Pager, Spinner } from "../components/ui";
-import { regionLabel, SUB_STATUSES } from "../format";
+import { productLabel, regionLabel, SUB_STATUSES } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
@@ -87,7 +87,7 @@ export default function InstallationsPage() {
           </select>
           <select className="input" value={product} onChange={(e) => setParam("product", e.target.value)}>
             <option value="">{t("filter.allProducts")}</option>
-            {settings?.products.map((p) => <option key={p}>{p}</option>)}
+            {settings?.products.map((p) => <option key={p} value={p}>{productLabel(p)}</option>)}
           </select>
           {users.length > 0 && (
             <select className="input" value={user} onChange={(e) => setParam("user", e.target.value)}>

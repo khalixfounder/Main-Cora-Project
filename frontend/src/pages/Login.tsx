@@ -38,8 +38,8 @@ export default function LoginPage() {
         <div>
           <h2>{t("login.headline")}</h2>
           <p>{t("login.text")}</p>
-          <div className="row" style={{ gap: 8, marginTop: 18 }}>
-            {["crm", "pos", "stock", "reports"].map((k) => <span key={k} className="login-chip">{t(`login.chip.${k}`)}</span>)}
+          <div className="row" style={{ gap: 8, marginTop: 18, flexWrap: "wrap", maxWidth: 520 }}>
+            {["erp", "pos", "crm", "production", "distribution", "logistics", "stock", "hr"].map((k) => <span key={k} className="login-chip">{t(`login.chip.${k}`)}</span>)}
           </div>
         </div>
         <span className="small" style={{ color: "#7f95c4" }}>© {new Date().getFullYear()} Cora</span>

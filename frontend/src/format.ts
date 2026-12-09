@@ -165,6 +165,14 @@ const REGION_NAMES: Record<string, [string, string, string, string]> = {
 };
 const LANG_INDEX: Record<string, number> = { uz: 0, tg: 1, ru: 2, en: 3 };
 
+/** A product (what was installed, what a lead wants) in the chosen language; names set in settings stay as typed. */
+export function productLabel(p: string | null | undefined): string {
+  if (!p) return "—";
+  const k = `product.${p.trim().toLowerCase()}`;
+  const v = t(k);
+  return v === k ? p : v;
+}
+
 export function regionLabel(r: string | null | undefined): string {
   if (!r) return "—";
   const names = REGION_NAMES[r.trim().toLowerCase()];

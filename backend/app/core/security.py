@@ -47,10 +47,15 @@ def create_refresh_token(user_id: int) -> tuple[str, str, datetime]:
     return token, jti, exp
 
 
+CLOCK_LEEWAY = 30  # seconds
+
+
 def decode_token(token: str, expected_type: str) -> dict:
     s = get_settings()
     try:
-        payload = jwt.decode(token, s.jwt_secret, algorithms=[s.jwt_algorithm])
+        # A little clock tolerance: PyJWT refuses a token "issued in the future", and a container clock
+        # that steps back by a moment would otherwise log people out at random.
+        payload = jwt.decode(token, s.jwt_secret, algorithms=[s.jwt_algorithm], leeway=CLOCK_LEEWAY)
     except jwt.ExpiredSignatureError as exc:
         raise AuthError("Token expired", code="token_expired") from exc
     except jwt.PyJWTError as exc:

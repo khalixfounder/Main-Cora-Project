@@ -29,7 +29,7 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
         list,
         "Viloyatlar ro'yxati",
     ),
-    "products": (["ERP", "POS", "BiOne"], list, "Mahsulotlar"),
+    "products": (["ERP", "POS", "CRM", "Production", "Distribution", "Logistics", "Warehouse", "HR"], list, "Mahsulotlar"),
     "lead_sources": (
         ["manual", "call", "instagram", "telegram", "import", "website", "referral"],
         list,

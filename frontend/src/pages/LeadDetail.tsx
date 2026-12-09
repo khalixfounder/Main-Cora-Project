@@ -6,7 +6,7 @@ import { ChatCard } from "../components/chat";
 import { TaskList } from "../components/tasks";
 import { Badge, ErrorBox, Field, Icon, Modal, Spinner, useAction, useToast } from "../components/ui";
 import { checkDeal, ContractFields, emptyContract, InstallFeeField, parseAmount, saveContract, type ContractDraft, type FeeDraft } from "../components/contract";
-import { fmtDateTime, regionLabel, sourceLabel, stageLabel } from "../format";
+import { fmtDateTime, productLabel, regionLabel, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { BotInfo, Lead, LeadEvent, Pipeline } from "../types";
@@ -129,7 +129,7 @@ export default function LeadDetailPage() {
               {t(`leadStatus.${l.status}`)}
             </Badge>
             <span>{sourceLabel(l.source)}</span>
-            {l.product_interest && <span className="pill">{l.product_interest}</span>}
+            {l.product_interest && <span className="pill">{productLabel(l.product_interest)}</span>}
           </div>
         </div>
         {l.customer_id ? (

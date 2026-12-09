@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Empty, ErrorBox, Field, Icon, Modal, Spinner, useAction } from "../components/ui";
-import { daysLabel, pipelineLabel, regionLabel, sourceLabel, stageLabel } from "../format";
+import { daysLabel, pipelineLabel, productLabel, regionLabel, sourceLabel, stageLabel } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
@@ -78,7 +78,7 @@ export function LeadForm({ lead, onClose, onSaved }: { lead?: Lead; onClose: () 
         <Field label={t("lead.interest")}>
           <select className="input" value={f.product_interest} onChange={set("product_interest")}>
             <option value="">—</option>
-            {settings?.products.map((p) => <option key={p}>{p}</option>)}
+            {settings?.products.map((p) => <option key={p} value={p}>{productLabel(p)}</option>)}
           </select>
         </Field>
         <Field label={t("col.responsible")}>
@@ -241,7 +241,7 @@ export default function LeadsPage() {
                     </div>
                     <div className="m">
                       {l.phone && <span className="card-phone">{l.phone}<PhoneActions phone={l.phone} sm /></span>}
-                      {l.product_interest && <span className="pill">{l.product_interest}</span>}
+                      {l.product_interest && <span className="pill">{productLabel(l.product_interest)}</span>}
                     </div>
                     <div className="m">
                       <span>{sourceLabel(l.source)}</span>

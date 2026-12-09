@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, regionLabel, toDateInput } from "../format";
+import { CURRENCIES, daysLabel, daysUntil, fmtDate, fmtMoney, fromDateInput, priceIn, PROVIDER_KEYS, productLabel, regionLabel, toDateInput } from "../format";
 import { useI18n } from "../i18n";
 import { useApi } from "../hooks";
 import type { Customer, Payment, Tariff } from "../types";
@@ -140,7 +140,7 @@ export function InstallationForm({ customer, onClose, onSaved }: {
         <Field label={t("f.product")}>
           <select className="input" value={f.product} onChange={set("product")}>
             <option value="">—</option>
-            {settings?.products.map((p) => <option key={p}>{p}</option>)}
+            {settings?.products.map((p) => <option key={p} value={p}>{productLabel(p)}</option>)}
           </select>
         </Field>
         <Field label={t("f.currency")} hint={t("f.currency.hint")}>
@@ -443,7 +443,7 @@ export function CustomerTable({ items, showDue = true }: { items: Customer[]; sh
                       <div className="title">{c.business_name}</div>
                       <div className="biz-meta">
                         {c.owner_name && <span>{c.owner_name}</span>}
-                        {c.product && <span className="chip">{c.product}</span>}
+                        {c.product && <span className="chip">{productLabel(c.product)}</span>}
                         {c.currency && c.currency !== "TJS" && <span className="chip cur">{c.currency}</span>}
                       </div>
                     </div>

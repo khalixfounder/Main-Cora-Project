@@ -6,7 +6,7 @@ import { InstallationForm, PaymentModal } from "../components/installations";
 import { DealCard } from "../components/contract";
 import { TaskList } from "../components/tasks";
 import { Empty, ErrorBox, Modal, PaymentBadge, Spinner, SubBadge, useAction } from "../components/ui";
-import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, regionLabel, tariffLabel } from "../format";
+import { auditLabel, daysUntil, fmtDate, fmtDateTime, fmtMoney, plural, productLabel, regionLabel, tariffLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import type { AuditRow, Customer, Page, Payment, Subscription, Tariff } from "../types";
@@ -89,7 +89,7 @@ export default function InstallationDetailPage() {
           <div className="row sub">
             <SubBadge status={c.subscription_status} />
             <span>{t(`cust.${c.status}`)}</span>
-            {c.product && <span className="pill">{c.product}</span>}
+            {c.product && <span className="pill">{productLabel(c.product)}</span>}
             {c.archived_at && <span className="badge muted">{t("common.archived")}</span>}
           </div>
         </div>
@@ -191,7 +191,7 @@ export default function InstallationDetailPage() {
               <dt>{t("f.region")}</dt><dd>{regionLabel(c.region)}</dd>
               <dt>{t("f.address")}</dt><dd>{c.address ?? "—"}</dd>
               <dt>{t("f.businessType")}</dt><dd>{c.business_type ?? "—"}</dd>
-              <dt>{t("f.product")}</dt><dd>{c.product ?? "—"}</dd>
+              <dt>{t("f.product")}</dt><dd>{productLabel(c.product)}</dd>
               <dt>{t("inst.tariff")}</dt><dd>{tariffName(c.tariff_id)}</dd>
               <dt>{t("f.installedAt")}</dt><dd>{fmtDate(c.installed_at)}</dd>
               <dt>{t("f.installedBy")}</dt><dd>{userName(c.installed_by_id)}</dd>

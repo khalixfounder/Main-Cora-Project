@@ -136,12 +136,19 @@ VALUES: dict[str, tuple[str, str, str, str]] = {
     "won": ("Sotildi", "Фурӯхта шуд", "Продано", "Won"), "lost": ("Rad", "Рад", "Отказ", "Lost"),
     "manual": ("Qo'lda", "Дастӣ", "Вручную", "Manual"),
 }
+# service codes that are not products: a product called "Support" stays as typed
+SERVICE_ONLY = {"setup", "training", "migration", "hardware", "support", "integration"}
 STATUS_FILL = {"active": "E7F8F0", "confirmed": "E7F8F0", "done": "E7F8F0", "resolved": "E7F8F0", "won": "E7F8F0",
                "trial": "EEF4FD", "pending": "FFF5E0", "overdue": "FFF1E6", "in_progress": "FFF5E0",
                "blocked": "FDECEC", "cancelled": "F1F3F6", "lost": "FDECEC", "suspended": "F1F3F6"}
 
 SERVICE_NAMES = {
-    "erp": "BITO ERP", "pos": "BITO POS", "bione": "BiOne",
+    "erp": ("ERP (to'liq)", "ERP (пурра)", "ERP (полный)", "ERP (full)"),
+    "pos": ("POS (to'liq)", "POS (пурра)", "POS (полный)", "POS (full)"), "bione": "BiOne", "crm": "CRM",
+    "production": ("Ishlab chiqarish", "Истеҳсолот", "Производство", "Production"),
+    "distribution": ("Distribyutsiya", "Дистрибютсия", "Дистрибуция", "Distribution"),
+    "logistics": ("Logistika", "Логистика", "Логистика", "Logistics"),
+    "warehouse": ("Ombor", "Анбор", "Склад", "Warehouse"), "hr": ("HR (xodimlar)", "HR (кадрҳо)", "HR (кадры)", "HR"),
     "setup": ("O'rnatish va sozlash", "Насб ва танзим", "Установка и настройка", "Installation & setup"),
     "training": ("Xodimlarni o'qitish", "Омӯзиши кормандон", "Обучение сотрудников", "Staff training"),
     "migration": ("Ma'lumot ko'chirish", "Интиқоли маълумот", "Перенос данных", "Data migration"),
@@ -175,6 +182,15 @@ class Book:
         n = SERVICE_NAMES.get(code)
         if n is None:
             return code
+        return n if isinstance(n, str) else n[self.i]
+
+    def product(self, name: str | None) -> str:
+        """A product from settings in the book's language ("Production" -> "Ishlab chiqarish")."""
+        if not name:
+            return ""
+        n = SERVICE_NAMES.get(name.strip().lower())
+        if n is None or name.strip().lower() in SERVICE_ONLY:
+            return name
         return n if isinstance(n, str) else n[self.i]
 
     def dt(self, value: datetime | None):
@@ -344,7 +360,7 @@ async def build(session: AsyncSession, principal: Principal, entities: list[str]
         for c in rows:
             k = contracts.get(c.id)
             by_status[c.subscription_status] = by_status.get(c.subscription_status, 0) + 1
-            data.append([c.id, c.business_name, c.owner_name, c.phone, c.region, c.address, c.product,
+            data.append([c.id, c.business_name, c.owner_name, c.phone, c.region, c.address, book.product(c.product),
                          tariffs.get(c.tariff_id, ""), c.subscription_status, c.next_payment_at, c.installed_at,
                          name(c.installed_by_id), name(c.attached_user_id), c.install_fee, c.install_fee_currency,
                          k.number if k else None, k.amount if k else None, k.currency if k else None,
@@ -366,7 +382,7 @@ async def build(session: AsyncSession, principal: Principal, entities: list[str]
         stages = dict((await session.execute(select(PipelineStage.id, PipelineStage.name))).all())
         rows = (await session.scalars(select(Lead).where(
             _scoped(principal, "leads.view", Lead.responsible_id, Lead.region)).order_by(Lead.id))).all()
-        data = [[x.id, x.title, x.contact_name, x.phone, x.email, x.company, x.source, x.region, x.product_interest,
+        data = [[x.id, x.title, x.contact_name, x.phone, x.email, x.company, x.source, x.region, book.product(x.product_interest),
                  stages.get(x.stage_id, ""), x.status, x.lost_reason, name(x.responsible_id), name(x.created_by_id),
                  customers_all.get(x.customer_id, "") if x.customer_id else "", x.last_touch_at, x.archived_at,
                  x.created_at] for x in rows]
