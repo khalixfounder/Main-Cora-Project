@@ -1,0 +1,13 @@
+---
+# Spaceship (cPanel) Git deployment: web admin panelni (frontend) public_html ga joylaydi.
+# Eslatma: backend (FastAPI + PostgreSQL) umumiy hostingda ishlamaydi — uni Railway/Render/VPS da
+# Dockerfile orqali ishga tushiring va quyidagi .htaccess dagi API_URL ni o'sha manzilga o'zgartiring.
+deployment:
+  tasks:
+    - export DEPLOYPATH=$HOME/public_html/
+    - cd frontend
+    # Serverda Node.js bo'lsa — build qilinadi; bo'lmasa oldindan build qilingan frontend/dist ishlatiladi.
+    - if command -v npm >/dev/null 2>&1; then npm ci --no-audit --no-fund && npx vite build; fi
+    - test -f dist/index.html
+    - /bin/mkdir -p $DEPLOYPATH
+    - /bin/cp -R dist/. $DEPLOYPATH
