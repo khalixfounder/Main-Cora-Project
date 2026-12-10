@@ -284,6 +284,21 @@ async def _book(session: AsyncSession, principal: Principal, d: PaymentDraft, cu
     customer = await customers.get_customer_scoped(session, principal, customer.id, "payments.create")
     tariff = await _tariff(session, customer, d.months, d.currency) if d.kind == "subscription" and d.months else None
     account_id = await resolve_account(session, None)
+    if not principal.user.is_superadmin:
+        # money comes in only with the owner's yes: keep it as a request, he gets it in his Telegram
+        from app.modules.approvals import service as approvals
+
+        body = {"kind": d.kind, "tariff_id": tariff.id if tariff else None, "amount": str(Decimal(d.amount).quantize(Decimal("0.01"))),
+                "currency": d.currency, "provider": "manual", "paid_at": utcnow().isoformat(),
+                "note": ("Bot: " + d.text[:300]) if d.text else "Bot", "confirm": True, "account_id": account_id}
+        if d.kind == "subscription" and d.months:
+            body["months"] = d.months
+        ar = await approvals.open_request(session, principal.user, "payment.create", "POST",
+                                          f"/api/v1/customers/{customer.id}/payments", None, body, file_key=d.receipt_key)
+        d.state = "done"
+        lines = [approvals.tr("sent", lang, id=ar.id), "", f"🏪 <b>{customer.business_name}</b>",
+                 f"📦 {_what(d, lang)}", f"💰 <b>{money(Decimal(d.amount), d.currency)}</b>"]
+        return {"text": "\n".join(lines), "buttons": [], "approval": True}
     payment = Payment(
         customer_id=customer.id, kind=d.kind, tariff_id=tariff.id if tariff else None,
         months=d.months if d.kind == "subscription" else None, amount=Decimal(d.amount).quantize(Decimal("0.01")),
@@ -328,6 +343,13 @@ async def handle(session: AsyncSession, data: dict) -> dict:
     button = str(data.get("button") or "")[:64]
     text = str(data.get("text") or "")[:1000].strip()
     file = data.get("file") if isinstance(data.get("file"), dict) else None
+
+    if button.startswith("ap:"):
+        # the owner's answer to an approval request, pressed in his Telegram
+        from app.modules.approvals import service as approvals
+
+        return {"staff": True, "handled": True, "text": await approvals.decide_from_telegram(session, user, button),
+                "buttons": []}
 
     if button.startswith("x:"):
         # money is never undone from a chat: only in Cora, with the person's own password
@@ -411,4 +433,5 @@ async def handle(session: AsyncSession, data: dict) -> dict:
             row.conversation_id = f"payment:{d.payment_id}"
     await session.commit()
     out.pop("done", None)
+    out.pop("approval", None)
     return {"staff": True, "handled": True, **out}

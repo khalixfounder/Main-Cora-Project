@@ -73,14 +73,15 @@ async def test_cancel_confirmed_payment_reverts_due_date(client, admin):
     p = (await client.post(f"/customers/{c['id']}/payments", json={"amount": "300000", "confirm": True}, headers=h)).json()
     assert p["status"] == "confirmed"
     # cancelling money asks for the person's own password: none, wrong, then right
-    r = await client.post(f"/payments/{p['id']}/cancel", json={"reason": "Xato kiritildi"}, headers=h)
+    bare = {k: v for k, v in h.items() if k != "X-Confirm-Password"}
+    r = await client.post(f"/payments/{p['id']}/cancel", json={"reason": "Xato kiritildi"}, headers=bare)
     assert r.status_code == 428 and r.json()["error"]["code"] == "password_required"
     r = await client.post(f"/payments/{p['id']}/cancel", json={"reason": "Xato"},
-                          headers={**h, "X-Confirm-Password": "b64:" + base64.b64encode(b"wrong-one").decode()})
+                          headers={**bare, "X-Confirm-Password": "b64:" + base64.b64encode(b"wrong-one").decode()})
     assert r.status_code == 428 and r.json()["error"]["code"] == "bad_password"
     assert (await client.get(f"/customers/{c['id']}/payments", headers=h)).json()[0]["status"] == "confirmed"
     r = await client.post(f"/payments/{p['id']}/cancel", json={"reason": "Xato kiritildi"},
-                          headers={**h, "X-Confirm-Password": "b64:" + base64.b64encode(PASSWORD.encode()).decode()})
+                          headers={**bare, "X-Confirm-Password": "b64:" + base64.b64encode(PASSWORD.encode()).decode()})
     assert r.status_code == 200
     c = (await client.get(f"/customers/{c['id']}", headers=h)).json()
     assert _dt(c["next_payment_at"]) == _dt(trial_end)
@@ -91,9 +92,12 @@ async def test_sales_cannot_confirm_payment(client, admin, sales):
     seller, sh = sales
     c = (await client.post("/customers", json={"business_name": "C"}, headers=sh)).json()
     assert c["attached_user_id"] == seller.id
+    # a seller cannot put money in by himself: it becomes a request to the owner, nothing is booked yet
     r = await client.post(f"/customers/{c['id']}/payments", json={"amount": "100", "confirm": True}, headers=sh)
-    assert r.status_code == 403
-    p = (await client.post(f"/customers/{c['id']}/payments", json={"amount": "100"}, headers=sh)).json()
+    assert r.status_code == 409 and r.json()["error"]["code"] == "approval_pending"
+    assert (await client.get(f"/customers/{c['id']}/payments", headers=h)).json() == []
+    # a pending payment the owner entered: the seller may not confirm it
+    p = (await client.post(f"/customers/{c['id']}/payments", json={"amount": "100"}, headers=h)).json()
     assert (await client.post(f"/payments/{p['id']}/confirm", headers=sh)).status_code == 403
     assert (await client.post(f"/payments/{p['id']}/confirm", headers=h)).status_code == 200
 

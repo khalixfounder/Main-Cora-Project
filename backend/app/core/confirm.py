@@ -55,5 +55,7 @@ async def check_own_password(session: AsyncSession, principal: Principal, passwo
 async def password_confirmed(request: Request, principal: Principal = Depends(get_principal),
                              session: AsyncSession = Depends(get_session)) -> None:
     """Dependency: the request carries the caller's correct password, or it stops here."""
+    if getattr(request.state, "approved", None):
+        return  # the owner approved exactly this request (and typed his password, or pressed it in his Telegram)
     ip = request.client.host if request.client else None
     await check_own_password(session, principal, _read(request), ip, request.headers.get("user-agent", "")[:300])

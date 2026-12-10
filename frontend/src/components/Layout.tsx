@@ -23,10 +23,11 @@ export function Layout() {
   const counts = useApi<{ overdue: { total: number } }>(can("customers.view") ? "/reports/dashboard" : null);
   const support = useApi<{ active: number }>(can("support.view") ? "/support/counts" : null);
   const teamUnread = useApi<{ count: number }>("/chats/staff/unread");
+  const approvals = useApi<{ pending: number; owner: boolean }>("/approvals/count");
   useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === "visible") teamUnread.reload(); }, 30_000);
+    const id = setInterval(() => { if (document.visibilityState === "visible") { teamUnread.reload(); approvals.reload(); } }, 30_000);
     return () => clearInterval(id);
-  }, [teamUnread.reload]);
+  }, [teamUnread.reload, approvals.reload]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -56,6 +57,7 @@ export function Layout() {
     counts.reload();
     support.reload();
     teamUnread.reload();
+    approvals.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
@@ -89,6 +91,7 @@ export function Layout() {
     {
       title: t("nav.group.admin"),
       items: [
+        { to: "/approvals", label: t("nav.approvals"), icon: "shield", badge: approvals.data?.pending || undefined },
         { to: "/analytics", label: t("nav.analytics"), icon: "trend", perm: "reports.view" },
         { to: "/reports", label: t("nav.reports"), icon: "chart", perm: "reports.view" },
         { to: "/team", label: t("nav.team"), icon: "users", perm: "users.view" },

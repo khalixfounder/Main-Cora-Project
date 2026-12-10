@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.approval import owner_ok
 from app.core.confirm import password_confirmed
 from app.core.config import get_settings
 from app.core.db import get_session, utcnow
@@ -52,6 +53,7 @@ async def create_tariff(
     data: s.TariffIn,
     principal: Principal = Depends(require("tariffs.manage")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("tariff.create")),
 ):
     tariff = Tariff(**{**data.model_dump(), "prices": service.prices_json(data.prices)})
     session.add(tariff)
@@ -66,6 +68,7 @@ async def delete_tariff(
     tariff_id: int,
     principal: Principal = Depends(require("tariffs.manage")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("tariff.delete")),
 ):
     """A tariff nobody ever used is removed for good. One that old subscriptions or payments name stays in the
     database for that history, but disappears from settings, price lists and every choice of tariff."""
@@ -90,6 +93,7 @@ async def update_tariff(
     data: s.TariffUpdate,
     principal: Principal = Depends(require("tariffs.manage")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("tariff.update")),
 ):
     tariff = await service.get_tariff(session, tariff_id)
     before = snapshot(tariff)
@@ -416,6 +420,7 @@ async def update_customer(
     data: s.CustomerUpdate,
     principal: Principal = Depends(require("customers.edit")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("customer.update")),
 ):
     customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit", lock=True)
     changes = data.model_dump(exclude_unset=True)
@@ -454,6 +459,7 @@ async def block_customer(
     data: s.BlockIn,
     principal: Principal = Depends(require("customers.edit")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("customer.block")),
 ):
     customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit", lock=True)
     await service.set_blocked(session, principal, customer, True, data.reason)
@@ -467,6 +473,7 @@ async def unblock_customer(
     data: s.BlockIn,
     principal: Principal = Depends(require("customers.edit")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("customer.unblock")),
 ):
     customer = await service.get_customer_scoped(session, principal, customer_id, "customers.edit", lock=True)
     await service.set_blocked(session, principal, customer, False, data.reason)
@@ -479,6 +486,7 @@ async def archive_customer(
     customer_id: int,
     principal: Principal = Depends(require("customers.archive")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("customer.archive")),
 ):
     return await _set_archived(session, principal, customer_id, True)
 
@@ -488,6 +496,7 @@ async def unarchive_customer(
     customer_id: int,
     principal: Principal = Depends(require("customers.archive")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("customer.unarchive")),
 ):
     return await _set_archived(session, principal, customer_id, False)
 
@@ -513,6 +522,7 @@ async def put_install_fee(
     request: Request,
     principal: Principal = Depends(require("customers.edit")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("customer.install_fee")),
 ):
     """What the customer paid for the installation (0 allowed), kept apart from the subscription."""
     if not principal.has("payments.create"):
@@ -631,7 +641,8 @@ async def contract_file(contract_id: int, principal: Principal = Depends(require
 
 @customers_router.delete("/contracts/{contract_id}", status_code=204)
 async def delete_contract(contract_id: int, principal: Principal = Depends(require("customers.edit")),
-                          session: AsyncSession = Depends(get_session)):
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("contract.delete"))):
     contract = await _contract(session, principal, contract_id, "customers.edit")
     record(session, actor_id=principal.id, action="contract.delete", entity_type="customers",
            entity_id=contract.customer_id, before={"number": contract.number, "file": contract.file_name})
@@ -659,6 +670,7 @@ async def create_payment(
     data: s.PaymentCreate,
     principal: Principal = Depends(require("payments.create")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("payment.create")),
 ):
     if data.confirm and not principal.has("payments.confirm"):
         raise PermissionDenied("Confirming needs payments.confirm", details={"permission": "payments.confirm"})
@@ -857,6 +869,7 @@ async def confirm_payment(
     payment_id: int,
     principal: Principal = Depends(require("payments.confirm")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("payment.confirm")),
 ):
     payment = await _get_payment(session, payment_id)
     await service.confirm_payment(session, principal, payment)
@@ -870,7 +883,7 @@ async def cancel_payment(
     data: s.PaymentCancelIn,
     principal: Principal = Depends(require("payments.confirm")),
     session: AsyncSession = Depends(get_session),
-    _pw: None = Depends(password_confirmed),
+    _ok: None = Depends(owner_ok("payment.cancel")),
 ):
     payment = await _get_payment(session, payment_id)
     await service.cancel_payment(session, principal, payment, data.reason)

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.approval import owner_ok
 from app.core.db import get_session
 from app.core.deps import Principal, get_principal, require
 from app.core.errors import BusinessRuleError, NotFound
@@ -41,6 +42,7 @@ async def write_setting(
     data: SettingIn,
     principal: Principal = Depends(require("settings.manage")),
     session: AsyncSession = Depends(get_session),
+    _ok: None = Depends(owner_ok("settings.update")),
 ) -> dict:
     if key not in service.DEFINITIONS:
         raise NotFound("Unknown setting", code="unknown_setting")

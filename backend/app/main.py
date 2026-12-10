@@ -26,6 +26,7 @@ from app.modules.paylinks.router import router as paylinks_router
 from app.modules.paylinks.merchant import router as merchant_router
 from app.modules.crm.router import leads_router, pipelines_router, tasks_router
 from app.modules.customers.router import customers_router, payments_router, tariffs_router
+from app.modules.approvals.router import router as approvals_router
 from app.modules.export.router import router as export_router
 from app.modules.integrations.channels_router import router as channels_router
 from app.modules.integrations.router import router as integrations_router
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
         notifications_router, pipelines_router, leads_router, tasks_router, customers_router,
         payments_router, tariffs_router, reports_router, search_router, export_router, integrations_router,
         support_router, staff_chats_router, chats_router, avatars_router, expenses_router, hr_router, accounts_router, paylinks_router, merchant_router, channels_router, security_router,
+        approvals_router,
     ):
         api.include_router(r)
     app.include_router(api)

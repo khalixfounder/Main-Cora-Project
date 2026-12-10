@@ -218,7 +218,9 @@ export function useAction() {
         if (success) toast(success);
         return r;
       } catch (e) {
-        toast(e instanceof Error ? e.message : t("err.generic"), true);
+        // sent to the owner for approval: the app already says so in its own window
+        if (!(e && typeof e === "object" && "code" in e && (e as { code: string }).code === "approval_pending"))
+          toast(e instanceof Error ? e.message : t("err.generic"), true);
         return undefined;
       } finally {
         setBusy(false);

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.confirm import password_confirmed
+from app.core.approval import owner_ok
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, require
 from app.core.errors import BusinessRuleError, NotFound
@@ -113,7 +113,8 @@ async def list_categories(_: Principal = Depends(require("expenses.view")), sess
 
 @router.post("/categories", response_model=CategoryOut, status_code=201)
 async def create_category(data: CategoryIn, principal: Principal = Depends(require("expenses.manage")),
-                          session: AsyncSession = Depends(get_session)):
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("expense.category.create"))):
     last = await session.scalar(select(func.max(ExpenseCategory.position))) or 0
     cat = ExpenseCategory(name=data.name.strip(), color=data.color, position=data.position if data.position is not None else last + 1,
                           is_active=True if data.is_active is None else data.is_active)
@@ -126,7 +127,8 @@ async def create_category(data: CategoryIn, principal: Principal = Depends(requi
 
 @router.patch("/categories/{cat_id}", response_model=CategoryOut)
 async def update_category(cat_id: int, data: CategoryIn, principal: Principal = Depends(require("expenses.manage")),
-                          session: AsyncSession = Depends(get_session)):
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("expense.category.update"))):
     cat = await session.get(ExpenseCategory, cat_id)
     if cat is None:
         raise NotFound("Category not found")
@@ -140,7 +142,8 @@ async def update_category(cat_id: int, data: CategoryIn, principal: Principal = 
 
 @router.delete("/categories/{cat_id}", status_code=204)
 async def delete_category(cat_id: int, principal: Principal = Depends(require("expenses.manage")),
-                          session: AsyncSession = Depends(get_session)):
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("expense.category.delete"))):
     """Unused: deleted. Used by expenses: hidden from new ones, the old ones keep their category."""
     cat = await session.get(ExpenseCategory, cat_id)
     if cat is None:
@@ -249,7 +252,8 @@ async def _category(session: AsyncSession, cat_id: int | None) -> None:
 
 @router.post("", status_code=201)
 async def create_expense(data: ExpenseIn, principal: Principal = Depends(require("expenses.manage")),
-                         session: AsyncSession = Depends(get_session)) -> dict:
+                         session: AsyncSession = Depends(get_session),
+                         _ok: None = Depends(owner_ok("expense.create"))) -> dict:
     await _category(session, data.category_id)
     from app.modules.accounts.router import resolve_account
 
@@ -273,7 +277,8 @@ async def _editable(session: AsyncSession, exp_id: int) -> Expense:
 
 @router.patch("/{exp_id}")
 async def update_expense(exp_id: int, data: ExpenseUpdate, principal: Principal = Depends(require("expenses.manage")),
-                         session: AsyncSession = Depends(get_session)) -> dict:
+                         session: AsyncSession = Depends(get_session),
+                         _ok: None = Depends(owner_ok("expense.update"))) -> dict:
     e = await _editable(session, exp_id)
     changes = data.model_dump(exclude_unset=True)
     if "category_id" in changes:
@@ -294,7 +299,7 @@ async def update_expense(exp_id: int, data: ExpenseUpdate, principal: Principal 
 
 @router.delete("/{exp_id}", status_code=204)
 async def delete_expense(exp_id: int, principal: Principal = Depends(require("expenses.manage")),
-                         session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)):
+                         session: AsyncSession = Depends(get_session), _ok: None = Depends(owner_ok("expense.delete"))):
     e = await _editable(session, exp_id)
     e.deleted_at = utcnow()
     record(session, actor_id=principal.id, action="expense.delete", entity=e, before=snapshot(e))

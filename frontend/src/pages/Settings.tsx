@@ -224,6 +224,7 @@ function GeneralTab() {
     trial: settings?.trial_days ?? 14, remind: settings?.payment_reminder_days ?? 3,
     regions: settings?.regions ?? [], products: settings?.products ?? [],
     included: settings?.users_included ?? 3,
+    aprCustomers: settings?.approval_customers ?? true,
     perUser: Object.fromEntries(CURRENCIES.map((c) => [c, String(settings?.extra_user_prices?.[c] ?? "")])) as Record<string, string>,
   }), [settings]);
   const [f, setF] = useState(start);
@@ -239,6 +240,7 @@ function GeneralTab() {
       await put("regions", f.regions);
       await put("products", f.products);
       await put("users_included", f.included);
+      await put("approval_customers", f.aprCustomers);
       await put("extra_user_prices", Object.fromEntries(Object.entries(f.perUser).filter(([, v]) => v !== "")));
       return true;
     }, t("common.saved"));
@@ -260,6 +262,19 @@ function GeneralTab() {
           <b>{t("st.remind")}</b>
           <small>{t("st.remindHint")}</small>
           <Stepper value={f.remind} max={60} suffix={t("st.days")} onChange={(n) => setF({ ...f, remind: n })} />
+        </div>
+      </div>
+      <div className="st-card wide apr-set">
+        <div className="st-row"><div className="st-card-ico c2"><Icon name="shield" size={18} /></div>
+          <div className="grow"><b>{t("st.apr")}</b><small>{t("st.aprHint")}</small></div></div>
+        <ul className="apr-rules">
+          <li><Icon name="check" size={14} /> {t("st.aprMoney")}</li>
+          <li><Icon name="check" size={14} /> {t("st.aprSettings")}</li>
+          <li><Icon name="key" size={14} /> {t("st.aprOwner")}</li>
+        </ul>
+        <div className="st-row">
+          <div className="grow"><b className="small">{t("st.aprCustomers")}</b><small>{t("st.aprCustomersHint")}</small></div>
+          <Switch on={f.aprCustomers} onChange={(v) => setF({ ...f, aprCustomers: v })} label={t("st.aprCustomers")} />
         </div>
       </div>
       <div className="st-card wide st-users">

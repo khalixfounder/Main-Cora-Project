@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.approval import owner_ok
 from app.core.db import get_session
 from app.core.deps import Principal, require
 from app.core.errors import AppError, NotFound
@@ -47,7 +48,8 @@ async def list_gateways(_: Principal = Depends(require("settings.manage")),
 
 @router.put("/paylinks/gateways/{provider}")
 async def save_gateway(provider: str, data: GatewayIn, principal: Principal = Depends(require("settings.manage")),
-                       session: AsyncSession = Depends(get_session)) -> dict:
+                       session: AsyncSession = Depends(get_session),
+                       _ok: None = Depends(owner_ok("gateway.update"))) -> dict:
     if provider not in GATEWAYS:
         raise NotFound("Unknown payment system")
     cfg_fields, secret_fields = GATEWAYS[provider]

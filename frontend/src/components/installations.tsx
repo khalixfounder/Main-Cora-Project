@@ -268,6 +268,7 @@ export function PaymentModal({ customer, onClose, onSaved }: {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    let waiting: number | null = null;
     const p = await run(
       () =>
         api.post<Payment>(`/customers/${customer.id}/payments`, {
@@ -280,9 +281,22 @@ export function PaymentModal({ customer, onClose, onSaved }: {
           note: note || null,
           confirm: confirmNow,
           account_id: account ? Number(account) : null,
+        }).catch((err) => {
+          // sent to the owner: the receipt goes along with the request
+          if (err?.code === "approval_pending") waiting = Number(err.details?.id) || null;
+          throw err;
         }),
       viaGateway ? t("pl.created") : confirmNow ? t("pay.accepted") : t("pay.pendingSaved"),
     );
+    if (waiting) {
+      if (receipt) {
+        const form = new FormData();
+        form.append("file", receipt);
+        await run(() => api.putForm(`/approvals/${waiting}/receipt`, form));
+      }
+      onClose();
+      return;
+    }
     if (p && receipt) {
       const form = new FormData();
       form.append("file", receipt);

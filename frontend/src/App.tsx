@@ -8,6 +8,7 @@ import { Layout } from "./components/Layout";
 import { TelegramGate } from "./components/telegram";
 import { Empty, Spinner } from "./components/ui";
 import AuditPage from "./pages/Audit";
+import ApprovalsPage, { ApprovalNotice } from "./pages/Approvals";
 import DashboardPage from "./pages/Dashboard";
 import DebtorsPage from "./pages/Debtors";
 import InstallationDetailPage from "./pages/InstallationDetail";
@@ -56,6 +57,7 @@ export default function App() {
     <>
     <PasswordGate />
     <DialogHost />
+    <ApprovalNotice />
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
@@ -78,6 +80,7 @@ export default function App() {
         <Route path="roles" element={<Guard perm="roles.manage"><RolesPage /></Guard>} />
         <Route path="settings" element={<Guard perm="tariffs.manage"><SettingsPage /></Guard>} />
         <Route path="security" element={<SecurityPage />} />
+        <Route path="approvals" element={<ApprovalsPage />} />
         <Route path="audit" element={<Guard perm="audit.view"><AuditPage /></Guard>} />
         <Route path="*" element={<Empty>{t("common.pageNotFound")}</Empty>} />
       </Route>

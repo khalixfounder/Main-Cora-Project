@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.confirm import password_confirmed
+from app.core.approval import owner_ok
 from app.core.db import get_session
 from app.core.deps import Principal, require
 from app.core.errors import BusinessRuleError, Conflict, NotFound
@@ -177,7 +177,8 @@ async def list_employees(
 
 @router.post("/employees", status_code=201)
 async def create_employee(data: EmployeeIn, principal: Principal = Depends(require("hr.manage")),
-                          session: AsyncSession = Depends(get_session)) -> dict:
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("hr.employee.create"))) -> dict:
     await _check_user(session, data.user_id)
     e = Employee(**data.model_dump(), created_by_id=principal.id)
     session.add(e)
@@ -217,7 +218,8 @@ async def get_employee(emp_id: int, _: Principal = Depends(require("hr.view")),
 
 @router.patch("/employees/{emp_id}")
 async def update_employee(emp_id: int, data: EmployeeUpdate, principal: Principal = Depends(require("hr.manage")),
-                          session: AsyncSession = Depends(get_session)) -> dict:
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("hr.employee.update"))) -> dict:
     e = await _employee(session, emp_id)
     changes = data.model_dump(exclude_unset=True)
     if "user_id" in changes:
@@ -236,7 +238,8 @@ async def update_employee(emp_id: int, data: EmployeeUpdate, principal: Principa
 
 @router.delete("/employees/{emp_id}", status_code=204)
 async def delete_employee(emp_id: int, principal: Principal = Depends(require("hr.manage")),
-                          session: AsyncSession = Depends(get_session)):
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("hr.employee.delete"))):
     """Only a card with no money history; someone who was paid is marked as left instead."""
     e = await _employee(session, emp_id)
     if await session.scalar(select(func.count()).select_from(PayrollEntry).where(PayrollEntry.employee_id == e.id)):
@@ -277,7 +280,8 @@ async def _add_entry(session: AsyncSession, principal: Principal, e: Employee, k
 
 @router.post("/employees/{emp_id}/entries", status_code=201)
 async def add_entry(emp_id: int, data: EntryIn, principal: Principal = Depends(require("hr.manage")),
-                    session: AsyncSession = Depends(get_session)) -> dict:
+                    session: AsyncSession = Depends(get_session),
+                    _ok: None = Depends(owner_ok("hr.entry.create"))) -> dict:
     e = await _employee(session, emp_id)
     x = await _add_entry(session, principal, e, data.kind, data.period, data.amount, data.paid_on or date.today(),
                          data.method, data.note, data.account_id)
@@ -287,7 +291,7 @@ async def add_entry(emp_id: int, data: EntryIn, principal: Principal = Depends(r
 
 @router.delete("/entries/{entry_id}", status_code=204)
 async def delete_entry(entry_id: int, principal: Principal = Depends(require("hr.manage")),
-                       session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)):
+                       session: AsyncSession = Depends(get_session), _ok: None = Depends(owner_ok("hr.entry.delete"))):
     """A mistaken entry: removed together with its expense."""
     x = await session.get(PayrollEntry, entry_id)
     if x is None:
@@ -346,7 +350,8 @@ async def payroll(period: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
 
 @router.post("/payroll/pay", status_code=201)
 async def pay_salary(data: PayIn, principal: Principal = Depends(require("hr.manage")),
-                     session: AsyncSession = Depends(get_session)) -> dict:
+                     session: AsyncSession = Depends(get_session),
+                     _ok: None = Depends(owner_ok("hr.payroll.pay"))) -> dict:
     """Pay what is still due for the month, in one go."""
     e = await _employee(session, data.employee_id)
     row = next((r for r in await _sheet(session, data.period) if r["employee_id"] == e.id), None)

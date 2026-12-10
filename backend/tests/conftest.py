@@ -85,7 +85,8 @@ async def create_user(
 async def login(client: AsyncClient, email: str) -> dict:
     r = await client.post("/auth/login", json={"login": email, "password": PASSWORD})
     assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    # the owner confirms every change to money with his own password; tests send it along
+    return {"Authorization": f"Bearer {r.json()['access_token']}", "X-Confirm-Password": PASSWORD}
 
 
 @pytest_asyncio.fixture

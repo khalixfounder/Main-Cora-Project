@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.confirm import password_confirmed
+from app.core.approval import owner_ok
 from app.core.db import get_session, utcnow
 from app.core.deps import Principal, get_principal, require
 from app.core.errors import BusinessRuleError, NotFound
@@ -207,7 +207,8 @@ async def requisites(_: Principal = Depends(get_principal), session: AsyncSessio
 
 @router.post("", status_code=201)
 async def create_account(data: AccountIn, principal: Principal = Depends(require("accounts.manage")),
-                         session: AsyncSession = Depends(get_session)) -> dict:
+                         session: AsyncSession = Depends(get_session),
+                         _ok: None = Depends(owner_ok("account.create"))) -> dict:
     acc = PaymentAccount(**data.model_dump(exclude={"is_primary"}), created_by_id=principal.id)
     session.add(acc)
     await session.flush()
@@ -222,7 +223,8 @@ async def create_account(data: AccountIn, principal: Principal = Depends(require
 
 @router.patch("/{acc_id}")
 async def update_account(acc_id: int, data: AccountPatch, principal: Principal = Depends(require("accounts.manage")),
-                         session: AsyncSession = Depends(get_session)) -> dict:
+                         session: AsyncSession = Depends(get_session),
+                         _ok: None = Depends(owner_ok("account.update"))) -> dict:
     acc = await _get(session, acc_id)
     before = snapshot(acc)
     for k, v in data.model_dump(exclude_unset=True).items():
@@ -236,7 +238,8 @@ async def update_account(acc_id: int, data: AccountPatch, principal: Principal =
 
 @router.post("/{acc_id}/primary")
 async def make_primary(acc_id: int, principal: Principal = Depends(require("accounts.manage")),
-                       session: AsyncSession = Depends(get_session)) -> dict:
+                       session: AsyncSession = Depends(get_session),
+                       _ok: None = Depends(owner_ok("account.primary"))) -> dict:
     acc = await _get(session, acc_id)
     if not acc.is_active:
         raise BusinessRuleError("A closed account cannot be primary", code="account_invalid")
@@ -248,7 +251,8 @@ async def make_primary(acc_id: int, principal: Principal = Depends(require("acco
 
 @router.post("/{acc_id}/attach-unassigned")
 async def attach_unassigned(acc_id: int, principal: Principal = Depends(require("accounts.manage")),
-                            session: AsyncSession = Depends(get_session)) -> dict:
+                            session: AsyncSession = Depends(get_session),
+                            _ok: None = Depends(owner_ok("account.attach"))) -> dict:
     """Book every payment and expense that has no account yet to this one."""
     acc = await _get(session, acc_id)
     p = await session.execute(update(Payment).where(Payment.account_id.is_(None)).values(account_id=acc.id))
@@ -261,7 +265,7 @@ async def attach_unassigned(acc_id: int, principal: Principal = Depends(require(
 
 @router.delete("/{acc_id}", status_code=204)
 async def delete_account(acc_id: int, principal: Principal = Depends(require("accounts.manage")),
-                         session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)) -> None:
+                         session: AsyncSession = Depends(get_session), _ok: None = Depends(owner_ok("account.delete"))) -> None:
     """An account with movements is closed (kept for history); an empty one is removed."""
     acc = await _get(session, acc_id)
     used = (await session.scalar(select(func.count()).select_from(Payment).where(Payment.account_id == acc.id)) or 0) \
@@ -320,7 +324,8 @@ async def ledger(acc_id: int, currency: Currency | None = None, limit: int = Que
 
 @router.post("/transfers", status_code=201)
 async def create_transfer(data: TransferIn, principal: Principal = Depends(require("accounts.manage")),
-                          session: AsyncSession = Depends(get_session)) -> dict:
+                          session: AsyncSession = Depends(get_session),
+                          _ok: None = Depends(owner_ok("transfer.create"))) -> dict:
     if data.from_account_id == data.to_account_id:
         raise BusinessRuleError("Pick two different accounts", code="transfer_same")
     for i in (data.from_account_id, data.to_account_id):
@@ -339,7 +344,7 @@ async def create_transfer(data: TransferIn, principal: Principal = Depends(requi
 
 @router.delete("/transfers/{transfer_id}", status_code=204)
 async def delete_transfer(transfer_id: int, principal: Principal = Depends(require("accounts.manage")),
-                          session: AsyncSession = Depends(get_session), _pw: None = Depends(password_confirmed)) -> None:
+                          session: AsyncSession = Depends(get_session), _ok: None = Depends(owner_ok("transfer.delete"))) -> None:
     t = await session.get(AccountTransfer, transfer_id)
     if not t:
         raise NotFound("Transfer not found")

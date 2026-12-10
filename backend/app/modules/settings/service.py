@@ -16,6 +16,7 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
     "currencies": (["TJS", "UZS", "USD"], list, "To'lov valyutalari"),
     "users_included": (3, int, "Tarif narxiga kiradigan xodimlar (foydalanuvchilar) soni"),
     "extra_user_prices": ({}, dict, "Har bir qo'shimcha xodim uchun oylik narx, valyuta bo'yicha; bo'sh — tarif narxidan ulush"),
+    "approval_customers": (True, bool, "Xodim mijoz ma'lumotini o'zgartirsa ham egadan ruxsat so'raladi"),
     "partners_enabled": (False, bool, "Hamkorlar moduli (M4) yoqilganmi"),
     "amo_sync_mode": ("off", str, "amoCRM rejimi: off | import | sync"),
     "twofa_mode": ("off", str, "Telegram kodi bilan kirish: off | admins | all"),

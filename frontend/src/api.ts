@@ -121,15 +121,30 @@ async function raw(method: string, path: string, body?: unknown, retry = true, p
   return res;
 }
 
+// One save can be several calls (Settings saves each value): the password typed once covers the next minute.
+let grace: { pw: string; until: number } | null = null;
+const GRACE_MS = 60_000;
+
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res = await raw(method, path, body);
   let data: any = res.status === 204 ? null : await res.json().catch(() => null);
-  // Undoing money: the server wants the person's own password; ask, and try again until right or given up.
+  // Money and settings: the owner's own password; ask, and try again until right or given up.
   while (res.status === 428 && askPassword && (data?.error?.code === "password_required" || data?.error?.code === "bad_password")) {
-    const pw = await askPassword(data.error.code === "bad_password");
+    let pw: string | null = null;
+    if (data.error.code === "password_required" && grace && grace.until > Date.now()) pw = grace.pw;
+    else {
+      grace = null;
+      pw = await askPassword(data.error.code === "bad_password");
+    }
     if (pw === null) throw new ApiError(428, "password_cancelled", t("pw.cancelled"));
     res = await raw(method, path, body, true, pw);
     data = res.status === 204 ? null : await res.json().catch(() => null);
+    if (res.ok) grace = { pw, until: Date.now() + GRACE_MS };
+  }
+  // A staff member's change waits for the owner: say so once, the caller sees a quiet error.
+  if (res.status === 409 && data?.error?.code === "approval_pending") {
+    window.dispatchEvent(new CustomEvent("cora:approval-sent", { detail: data.error.details }));
+    throw new ApiError(409, "approval_pending", t("apr.sentShort"), data.error.details);
   }
   if (res.status === 204) return undefined as T;
   if (res.status === 403 && data?.error?.code === "telegram_required") window.dispatchEvent(new Event("cora:telegram-required"));

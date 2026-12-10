@@ -303,6 +303,7 @@ export type Settings = {
   products: string[];
   lead_sources: string[];
   users_included?: number;
+  approval_customers?: boolean;
   extra_user_prices?: Record<string, string>;
 };
 

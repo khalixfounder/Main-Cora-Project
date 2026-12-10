@@ -64,8 +64,20 @@ function ExpenseModal({ expense, cats, onClose, onSaved }: {
     e.preventDefault();
     const body = { ...f, category_id: f.category_id ? Number(f.category_id) : null, payee: f.payee || null, note: f.note || null,
       account_id: f.account_id ? Number(f.account_id) : null };
+    let waiting: number | null = null;
     const saved = await run(async () => {
-      const x = expense ? await api.patch<Expense>(`/expenses/${expense.id}`, body) : await api.post<Expense>("/expenses", body);
+      const x = expense ? await api.patch<Expense>(`/expenses/${expense.id}`, body) : await api.post<Expense>("/expenses", body).catch(async (err) => {
+        // sent to the owner: the receipt goes along with the request
+        if (err?.code === "approval_pending" && err.details?.id) {
+          waiting = Number(err.details.id);
+          if (file) {
+            const form = new FormData();
+            form.append("file", file);
+            await api.putForm(`/approvals/${waiting}/receipt`, form).catch(() => undefined);
+          }
+        }
+        throw err;
+      });
       if (file) {
         const form = new FormData();
         form.append("file", file);
@@ -74,6 +86,7 @@ function ExpenseModal({ expense, cats, onClose, onSaved }: {
       return x;
     }, expense ? t("common.saved") : t("common.added"));
     if (saved) onSaved();
+    else if (waiting) onClose();
   };
 
   return (
