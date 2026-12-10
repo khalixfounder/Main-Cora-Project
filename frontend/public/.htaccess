@@ -1,0 +1,11 @@
+# Single-page app: barcha yo'llar index.html ga qaytadi
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # API so'rovlari backendga proksi qilinadi (mod_proxy kerak). API_URL ni o'zingiznikiga almashtiring.
+  # RewriteRule ^api/(.*)$ https://API_URL/api/$1 [P,L]
+
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ /index.html [L]
+</IfModule>
