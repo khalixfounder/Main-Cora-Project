@@ -72,7 +72,10 @@ async def seed_superadmin(session: AsyncSession) -> str | None:
         conds.append(func.lower(User.email) == s.superadmin_email.lower())
     if s.superadmin_phone:
         conds.append(User.phone == s.superadmin_phone)
-    if await session.scalar(select(User.id).where(or_(*conds))):
+    owner = await session.scalar(select(User).where(or_(*conds)).order_by(User.id).limit(1))
+    if owner is not None:
+        # the main account from .env always stays a working superadmin (its password is left as he set it)
+        owner.is_superadmin, owner.is_active = True, True
         return None
     session.add(
         User(

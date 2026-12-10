@@ -204,3 +204,24 @@ async def test_rate_limit_answers_429():
         await rl(scope, None, send)
     statuses = [m["status"] for m in sent if m["type"] == "http.response.start"]
     assert statuses == [200, 200, 200, 429]
+
+
+async def test_the_main_superadmin_from_env_is_restored_on_start(monkeypatch):
+    """The owner's account named in .env stays a working superadmin, whatever happened to it in the app."""
+    from app.bootstrap import seed_superadmin
+    from app.core.config import get_settings
+    from app.core.db import SessionLocal
+    from tests.conftest import create_user
+
+    u = await create_user("Owner", "main-owner@cora.uz")
+    s = get_settings()
+    monkeypatch.setattr(s, "superadmin_email", "main-owner@cora.uz")
+    monkeypatch.setattr(s, "superadmin_password", "x" * 12)
+    async with SessionLocal() as session:
+        row = await session.get(type(u), u.id)
+        row.is_active, row.is_superadmin = False, False
+        await session.commit()
+        await seed_superadmin(session)
+        await session.commit()
+        await session.refresh(row)
+        assert row.is_superadmin and row.is_active
