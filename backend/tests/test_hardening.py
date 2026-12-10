@@ -12,7 +12,6 @@ from sqlalchemy import select, text
 from app.core.db import SessionLocal, engine
 from app.main import app
 from app.modules.audit.immutable import CREATE, DROP
-from app.modules.auth.models import User
 from app.modules.notifications.models import Notification
 from tests.conftest import PASSWORD, create_user, login
 from tests.test_bot_commands import SECRET
