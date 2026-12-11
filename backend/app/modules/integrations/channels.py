@@ -1,4 +1,4 @@
-"""Outside lead sources (amoCRM, Meta/Instagram): their accounts and how a lead comes in.
+"""Outside lead sources (amoCRM, Meta/Instagram, OnlinePBX telephony): their accounts and how a lead comes in.
 
 Keys are entered in Settings > Integrations, sealed with `secretbox` and never sent
 back to the browser. Every source lands in the same place: one Cora lead per outside
@@ -29,6 +29,7 @@ from app.modules.notifications.service import notify_many
 PROVIDERS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "amocrm": (("domain", "responsible_id"), ("access_token",)),
     "meta": (("page_id", "ig_user_id", "responsible_id", "dm", "comments", "lead_ads"), ("app_secret", "page_token")),
+    "onlinepbx": (("domain", "responsible_id", "extensions", "create_leads", "missed_tasks"), ("api_key",)),
 }
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 
@@ -93,6 +94,15 @@ async def post_json(url: str, body: dict, params: dict | None = None, headers: d
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             r = await client.post(url, json=body, params=params, headers=headers)
+    except httpx.HTTPError as exc:
+        raise ChannelError(f"network: {exc.__class__.__name__}") from exc
+    return _json(r)
+
+
+async def post_form(url: str, data: dict, headers: dict | None = None) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            r = await client.post(url, data=data, headers=headers)
     except httpx.HTTPError as exc:
         raise ChannelError(f"network: {exc.__class__.__name__}") from exc
     return _json(r)
@@ -200,14 +210,15 @@ def view(acc: IntegrationAccount) -> dict:
     fields, secret_fields = PROVIDERS[acc.provider]
     stored = keys(acc)
     path = {"amocrm": f"/api/v1/integrations/amocrm/webhook/{acc.webhook_token}",
-            "meta": "/api/v1/integrations/meta/webhook"}[acc.provider]
+            "meta": "/api/v1/integrations/meta/webhook",
+            "onlinepbx": f"/api/v1/integrations/onlinepbx/webhook/{acc.webhook_token}"}[acc.provider]
     return {
         "provider": acc.provider,
         "enabled": acc.enabled,
         "config": {k: (acc.config or {}).get(k) for k in fields},
         "secrets_set": {k: bool(stored.get(k)) for k in secret_fields},
         "webhook_path": path,
-        "verify_token": acc.webhook_token if acc.provider == "meta" else None,
+        "verify_token": acc.webhook_token if acc.provider in ("meta", "onlinepbx") else None,
         "events_count": acc.events_count or 0,
         "last_event_at": acc.last_event_at,
         "last_error": acc.last_error,

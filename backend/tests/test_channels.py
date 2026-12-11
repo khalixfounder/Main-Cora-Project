@@ -170,3 +170,91 @@ async def test_channel_cannot_switch_on_without_keys(client, admin):
     r = await client.put("/integrations/channels/meta", headers=h, json={
         "enabled": True, "config": {"page_id": "123"}, "secrets": {"app_secret": "s1", "page_token": "t1"}})
     assert r.status_code == 200 and r.json()["enabled"] is True
+
+
+# ------------------------------------------------------------------ OnlinePBX
+@pytest.fixture
+def pbx(monkeypatch):
+    """Fake OnlinePBX API: auth.json hands out a session key, call/now.json is recorded."""
+    from app.modules.integrations import onlinepbx
+    onlinepbx._keys.clear()
+    calls: list = []
+
+    async def post_form(url, data, headers=None):
+        calls.append((url, data, headers))
+        if url.endswith("/auth.json"):
+            if data.get("auth_key") != "pbx-KEY":
+                return {"status": "0", "comment": "wrong key"}
+            return {"status": "1", "data": {"key_id": "kid", "key": "ksecret"}}
+        return {"status": "1", "data": {}}
+
+    monkeypatch.setattr(channels, "post_form", post_form)
+    return calls
+
+
+async def _pbx_on(client, h, admin_id, **cfg):
+    r = await client.put("/integrations/channels/onlinepbx", headers=h, json={
+        "enabled": True, "secrets": {"api_key": "pbx-KEY"},
+        "config": {"domain": "https://Acme.onpbx.ru/", "extensions": {str(admin_id): "101"}, **cfg}})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_onlinepbx_settings_and_click_to_call(client, admin, pbx):
+    user, h = admin
+    bad = await client.put("/integrations/channels/onlinepbx", headers=h, json={"config": {"domain": "evil.example.com"}})
+    assert bad.status_code == 422
+    view = await _pbx_on(client, h, user.id)
+    assert "pbx-KEY" not in str(view) and view["config"]["domain"] == "acme.onpbx.ru"
+    assert view["config"]["extensions"] == {str(user.id): "101"} and view["verify_token"]
+    assert (await client.post("/integrations/channels/onlinepbx/test", headers=h)).json() == {"ok": True, "account": "acme.onpbx.ru"}
+    assert (await client.get("/integrations/onlinepbx/me", headers=h)).json() == {"enabled": True, "extension": "101"}
+
+    lead = (await client.post("/leads", headers=h, json={"title": "Avto zapchast", "phone": "+998 90 224 52 12"})).json()
+    r = await client.post("/integrations/onlinepbx/call", headers=h, json={"lead_id": lead["id"]})
+    assert r.status_code == 200, r.text
+    url, data, headers = pbx[-1]
+    assert url == "https://api.onlinepbx.ru/acme.onpbx.ru/call/now.json"
+    assert data == {"from": "101", "to": "998902245212"} and headers["x-pbx-authentication"] == "kid:ksecret"
+    events = (await client.get(f"/leads/{lead['id']}/events", headers=h)).json()
+    assert any(e["type"] == "call_started" for e in events)
+
+
+async def test_onlinepbx_call_needs_an_extension(client, admin, sales, pbx):
+    user, h = admin
+    await _pbx_on(client, h, user.id)
+    _, sh = sales
+    lead = (await client.post("/leads", headers=sh, json={"title": "X", "phone": "+998901112233"})).json()
+    r = await client.post("/integrations/onlinepbx/call", headers=sh, json={"lead_id": lead["id"]})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "no_extension"
+
+
+async def test_onlinepbx_webhook_logs_calls_and_missed_ones(client, admin, pbx):
+    user, h = admin
+    view = await _pbx_on(client, h, user.id)
+    url = view["webhook_path"].removeprefix("/api/v1")
+    lead = (await client.post("/leads", headers=h, json={"title": "Jalyuzi", "phone": "+998 90 606 43 23"})).json()
+
+    assert (await client.post("/integrations/onlinepbx/webhook/wrong", json={})).status_code == 404
+    assert (await client.post(url, json={"event": "call_end"}, headers={"X-Pbx-Token": "nope"})).status_code == 401
+
+    answered = {"event": "call_end", "uuid": "u-1", "direction": "outbound", "caller_number": "101",
+                "callee_number": "998906064323", "billsec": "42", "duration": "50",
+                "record_url": "https://records.onpbx.ru/u-1.mp3"}
+    r = await client.post(url, json=answered, headers={"X-Pbx-Token": view["verify_token"]})
+    assert r.status_code == 200 and r.json()["lead_id"] == lead["id"], r.text
+    assert (await client.post(url, json=answered)).json()["duplicate"] is True  # retried webhook: once only
+    call = next(e for e in (await client.get(f"/leads/{lead['id']}/events", headers=h)).json() if e["type"] == "call")
+    assert call["payload"]["answered"] is True and call["payload"]["talk"] == 42 and call["actor_id"] == user.id
+    assert call["payload"]["record"] == "https://records.onpbx.ru/u-1.mp3"
+
+    # a missed inbound call from a number Cora does not know: a new lead and a call-back task (form body)
+    missed = {"event": "call_end", "uuid": "u-2", "direction": "inbound", "caller_number": "998911234567",
+              "callee_number": "101", "billsec": "0"}
+    r = await client.post(url, data=missed)
+    assert r.status_code == 200 and r.json()["created"] is True, r.text
+    new_id = r.json()["lead_id"]
+    new = (await client.get(f"/leads/{new_id}", headers=h)).json()
+    assert new["phone"] == "+998911234567" and new["source"] == "phone"
+    tasks = (await client.get("/tasks", headers=h, params={"lead_id": new_id})).text
+    assert "Перезвонить" in tasks

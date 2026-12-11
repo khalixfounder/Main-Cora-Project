@@ -1,4 +1,4 @@
-"""Settings and webhooks of the outside lead sources (amoCRM, Meta/Instagram)."""
+"""Settings and webhooks of the outside lead sources (amoCRM, Meta/Instagram) and OnlinePBX telephony."""
 
 import hmac
 import json
@@ -11,16 +11,17 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.core.deps import Principal, require
+from app.core.deps import Principal, get_principal, require
 from app.core.errors import AppError, AuthError, NotFound
 from app.modules.audit.service import record
 from app.modules.customers.service import ensure_user
-from app.modules.integrations import amocrm, channels, meta
+from app.modules.crm.service import add_event, get_lead_scoped
+from app.modules.integrations import amocrm, channels, meta, onlinepbx
 from app.modules.integrations.channels import PROVIDERS, ChannelError
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 MAX_BODY = 512 * 1024
-Provider = Literal["amocrm", "meta"]
+Provider = Literal["amocrm", "meta", "onlinepbx"]
 DIGITS = re.compile(r"^\d{1,32}$")
 
 
@@ -44,25 +45,44 @@ async def _clean_config(session: AsyncSession, provider: str, current: dict, cha
             raise BadConfig(f"Unknown field: {key}", details={"field": key})
         if value in (None, ""):
             out.pop(key, None)
+        elif key == "domain" and provider == "onlinepbx":
+            domain = onlinepbx.clean_domain(value)
+            if not domain:
+                raise BadConfig("OnlinePBX domain must look like company.onpbx.ru", details={"field": key})
+            out[key] = domain
         elif key == "domain":
             domain = amocrm.clean_domain(value)
             if not domain:
                 raise BadConfig("amoCRM domain must look like company.amocrm.ru", details={"field": key})
             out[key] = domain
+        elif key == "extensions":
+            if not isinstance(value, dict):
+                raise BadConfig("Must be a map of user id to extension", details={"field": key})
+            exts: dict[str, str] = {}
+            for uid, ext in value.items():
+                ext = str(ext or "").strip()
+                if not ext:
+                    continue
+                if not onlinepbx.EXT_RE.match(ext):
+                    raise BadConfig("An extension is 1-8 digits", details={"field": key, "user_id": uid})
+                if ext in exts.values():
+                    raise BadConfig("Two people cannot share one extension", details={"field": key, "extension": ext})
+                exts[str((await ensure_user(session, int(uid))).id)] = ext
+            out[key] = exts
         elif key == "responsible_id":
             out[key] = (await ensure_user(session, int(value))).id
         elif key in ("page_id", "ig_user_id"):
             if not DIGITS.match(str(value).strip()):
                 raise BadConfig("Must be a numeric id", details={"field": key})
             out[key] = str(value).strip()
-        elif key in ("dm", "comments", "lead_ads"):
+        elif key in ("dm", "comments", "lead_ads", "create_leads", "missed_tasks"):
             if not isinstance(value, bool):
                 raise BadConfig("Must be true or false", details={"field": key})
             out[key] = value
     return out
 
 
-REQUIRED_CONFIG = {"meta": ("page_id",), "amocrm": ("domain",)}
+REQUIRED_CONFIG = {"meta": ("page_id",), "amocrm": ("domain",), "onlinepbx": ("domain",)}
 
 
 @router.get("/channels")
@@ -124,7 +144,8 @@ async def test_channel(provider: Provider, _: Principal = Depends(require("setti
                        session: AsyncSession = Depends(get_session)) -> dict:
     acc = await channels.account(session, provider, lock=True)
     try:
-        result = await (amocrm.check(acc) if provider == "amocrm" else meta.check(acc))
+        checker = {"amocrm": amocrm.check, "meta": meta.check, "onlinepbx": onlinepbx.check}[provider]
+        result = await checker(acc)
         acc.last_error = None
     except ChannelError as exc:
         channels.failed(acc, str(exc))
@@ -190,6 +211,82 @@ async def meta_webhook(request: Request, session: AsyncSession = Depends(get_ses
     except ChannelError as exc:  # answer 200 anyway: Meta would retry the same broken event for hours
         channels.failed(acc, str(exc))
         result = {"created": []}
+    channels.seen_event(acc)
+    await session.commit()
+    return {"ok": True, **result}
+
+
+# ------------------------------------------------------------------ OnlinePBX: calls
+class CallIn(BaseModel):
+    lead_id: int
+
+
+class CallUnavailable(AppError):
+    status_code = 409
+    code = "call_unavailable"
+
+
+@router.get("/onlinepbx/me")
+async def onlinepbx_me(principal: Principal = Depends(get_principal),
+                       session: AsyncSession = Depends(get_session)) -> dict:
+    """Whether this person can call through OnlinePBX (on, and an extension is theirs)."""
+    acc = await channels.account(session, "onlinepbx")
+    await session.commit()
+    ext = onlinepbx.extension_of(acc, principal.id) if acc.enabled else None
+    return {"enabled": acc.enabled, "extension": ext}
+
+
+@router.post("/onlinepbx/call")
+async def onlinepbx_call(data: CallIn, principal: Principal = Depends(require("leads.view")),
+                         session: AsyncSession = Depends(get_session)) -> dict:
+    """Ring the caller's own extension; when picked up, OnlinePBX dials the lead's phone."""
+    lead = await get_lead_scoped(session, principal, data.lead_id, "leads.view", lock=True)
+    acc = await channels.account(session, "onlinepbx")
+    if not acc.enabled:
+        raise CallUnavailable("OnlinePBX is off", code="pbx_off")
+    ext = onlinepbx.extension_of(acc, principal.id)
+    if not ext:
+        raise CallUnavailable("You have no OnlinePBX extension", code="no_extension")
+    phone = onlinepbx.digits(lead.phone)
+    if len(phone) < 7:
+        raise CallUnavailable("The lead has no phone number", code="no_phone")
+    try:
+        await onlinepbx.call_now(acc, ext, phone)
+    except ChannelError as exc:
+        channels.failed(acc, str(exc))
+        await session.commit()
+        raise CallUnavailable(str(exc), code="pbx_failed", details={"message": str(exc)}) from exc
+    add_event(session, lead, "call_started", principal.id, extension=ext, phone=phone, via="onlinepbx")
+    record(session, actor_id=principal.id, action="lead.call", entity_type="lead", entity_id=str(lead.id),
+           meta={"extension": ext})
+    await session.commit()
+    return {"ok": True, "extension": ext}
+
+
+@router.post("/onlinepbx/webhook/{token}")
+async def onlinepbx_webhook(token: str, request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    acc = await channels.account(session, "onlinepbx", lock=True)
+    secret = acc.webhook_token.encode()
+    if not acc.enabled or not hmac.compare_digest(token.encode(), secret):
+        raise NotFound("Not found", code="not_found")  # never tell a stranger the URL exists
+    header = request.headers.get("X-Pbx-Token")
+    if header is not None and not hmac.compare_digest(header.encode(), secret):
+        raise AuthError("Bad token", code="invalid_token")
+    body = await _body(request)
+    if "json" in (request.headers.get("content-type") or ""):
+        try:
+            payload = json.loads(body or b"{}")
+        except ValueError as exc:
+            raise AppError("Body is not JSON", code="bad_request") from exc
+    else:
+        payload = dict((await request.form()).items())
+    if not isinstance(payload, dict):
+        raise AppError("Body must be an object", code="bad_request")
+    try:
+        result = await onlinepbx.handle(session, acc, payload)
+    except ChannelError as exc:
+        channels.failed(acc, str(exc))
+        result = {"error": str(exc)}
     channels.seen_event(acc)
     await session.commit()
     return {"ok": True, **result}

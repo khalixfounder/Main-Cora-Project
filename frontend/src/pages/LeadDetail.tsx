@@ -15,6 +15,25 @@ import { PhoneLine } from "../components/phone";
 
 const NOTE_KINDS = ["note", "call", "meeting", "message"] as const;
 
+/** "1:05" from 65 seconds. */
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** OnlinePBX click-to-call: rings the manager's own extension, then the customer. Hidden without an extension. */
+function PbxCallButton({ leadId, phone, onCalled }: { leadId: number; phone: string | null; onCalled: () => void }) {
+  const { t } = useI18n();
+  const me = useApi<{ enabled: boolean; extension: string | null }>("/integrations/onlinepbx/me");
+  const { busy, run } = useAction();
+  if (!phone || !me.data?.enabled || !me.data.extension) return null;
+  return (
+    <button className="btn sm pbx-call" disabled={busy} title={t("pbx.call.hint", { ext: me.data.extension })}
+      onClick={async () => {
+        if (await run(() => api.post("/integrations/onlinepbx/call", { lead_id: leadId }), t("pbx.calling", { ext: me.data!.extension! }))) onCalled();
+      }}>
+      <Icon name="phone" size={14} /> {t("pbx.call")}
+    </button>
+  );
+}
+
 /** Bot codes like "cash_control" or "500_1500" read as words and ranges. */
 function pretty(v: string | null | undefined): string | null | undefined {
   if (!v || /^https?:/.test(v)) return v;
@@ -113,6 +132,12 @@ export default function LeadDetailPage() {
       case "converted": return <Link to={`/installations/${p.customer_id}`}>{t("common.installation")} #{p.customer_id}</Link>;
       case "task_created": case "task_done": return p.title;
       case "created": return p.via === "cora_bot" ? `${sourceLabel(p.source)} · Cora AI` : sourceLabel(p.source);
+      case "call": return [
+        t(p.direction === "out" ? "pbx.out" : "pbx.in"),
+        p.answered ? (p.talk != null ? mmss(p.talk) : t("pbx.answered")) : t("pbx.missed"),
+        p.extension && `${t("pbx.ext")} ${p.extension}`,
+      ].filter(Boolean).join(" · ");
+      case "call_started": return `${t("pbx.ext")} ${p.extension} → +${p.phone}`;
       case "bot": return [t(`botEvent.${p.event}`), p.tier && `${t("bot.tier")} ${p.tier}`, p.manager].filter(Boolean).join(" · ");
       default: return null;
     }
@@ -175,6 +200,7 @@ export default function LeadDetailPage() {
                   </div>
                   <div className="when">{e.actor_id !== null ? userName(e.actor_id) : e.type === "bot" || e.payload.via === "cora_bot" ? "Cora AI" : t("common.system")} · {fmtDateTime(e.created_at)}</div>
                   {e.type === "note" && <div className="note">{e.payload.text}</div>}
+                  {e.type === "call" && e.payload.record && <audio className="call-record" controls preload="none" src={e.payload.record} />}
                 </li>
               ))}
             </ul>
@@ -200,7 +226,7 @@ export default function LeadDetailPage() {
             <dl className="kv">
               <dt>{t("lead.company")}</dt><dd>{l.company ?? "—"}</dd>
               <dt>{t("lead.contact")}</dt><dd>{l.contact_name ?? "—"}</dd>
-              <dt>{t("f.phone")}</dt><dd><PhoneLine phone={l.phone} /></dd>
+              <dt>{t("f.phone")}</dt><dd><PhoneLine phone={l.phone} /> <PbxCallButton leadId={l.id} phone={l.phone} onCalled={() => events.reload()} /></dd>
               <dt>{t("f.region")}</dt><dd>{regionLabel(l.region)}</dd>
               <dt>{t("col.responsible")}</dt><dd>{userName(l.responsible_id)}</dd>
               <dt>{t("common.createdAt")}</dt><dd>{fmtDateTime(l.created_at)}</dd>

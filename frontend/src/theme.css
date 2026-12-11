@@ -1070,6 +1070,7 @@ button.task-kpi:hover { box-shadow: var(--shadow-hover); transform: translateY(-
 .ch-head h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ch-ico-meta { background: linear-gradient(135deg, #feda75, #fa7e1e 30%, #d62976 60%, #962fbf 85%, #4f5bd5); box-shadow: 0 8px 20px rgba(214, 41, 118, 0.28); }
 .ch-ico-amocrm { background: linear-gradient(135deg, #3b82f6, #1e40af); }
+.ch-ico-onlinepbx { background: linear-gradient(135deg, #22c55e, #0f766e); box-shadow: 0 8px 20px rgba(15, 118, 110, 0.25); }
 .ch-optional { font-size: 11px; font-weight: 650; color: var(--muted); background: #f0f3f8; padding: 2px 8px; border-radius: 10px; }
 .switch { position: relative; width: 46px; height: 26px; flex: none; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
@@ -1097,6 +1098,13 @@ button.task-kpi:hover { box-shadow: var(--shadow-hover); transform: translateY(-
 .ch-toggle span { display: grid; gap: 2px; }
 .ch-toggle b { font-size: 13px; color: var(--text); }
 .ch-toggle small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.ch-exts { display: grid; gap: 6px; }
+.ch-exts .field-label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+.ch-exts p { margin: 0; }
+.ch-exts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 14px; margin-top: 4px; }
+.ch-ext-row { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ch-ext-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.ch-ext-row .input { width: 84px; flex: none; text-align: center; }
 .ch-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .ch-test { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 10px; }
 .ch-test.ok { color: #0f8a59; background: #e7f8f0; }
@@ -2059,3 +2067,8 @@ button.switch.on span::after { transform: translateX(20px); }
   .st-head-ico { display: none; }
 }
 .st-stat, .st-stat b, .st-stat small { color: #fff; }
+
+/* OnlinePBX: click-to-call on the lead and call recordings in its history */
+.pbx-call { margin-top: 6px; color: #0f766e; border-color: #99e2cf; background: #effcf7; }
+.pbx-call:hover { background: #dcf7ee; }
+.call-record { display: block; width: 100%; max-width: 320px; height: 34px; margin-top: 6px; }

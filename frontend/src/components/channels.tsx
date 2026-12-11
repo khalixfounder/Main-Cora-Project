@@ -8,9 +8,9 @@ import { useI18n } from "../i18n";
 import { Badge, Icon, Spinner, useAction, useToast } from "./ui";
 
 export type Channel = {
-  provider: "amocrm" | "meta";
+  provider: "amocrm" | "meta" | "onlinepbx";
   enabled: boolean;
-  config: Record<string, string | number | boolean | null>;
+  config: Record<string, string | number | boolean | Record<string, string> | null>;
   secrets_set: Record<string, boolean>;
   webhook_path: string;
   verify_token: string | null;
@@ -20,12 +20,15 @@ export type Channel = {
   last_error_at: string | null;
 };
 
-const REQUIRED: Record<string, string[]> = { meta: ["page_id"], amocrm: ["domain"] };
+const REQUIRED: Record<string, string[]> = { meta: ["page_id"], amocrm: ["domain"], onlinepbx: ["domain"] };
 
 const FIELDS: Record<Channel["provider"], { config: string[]; secrets: string[]; toggles: string[] }> = {
   meta: { config: ["page_id", "ig_user_id"], secrets: ["app_secret", "page_token"], toggles: ["dm", "comments", "lead_ads"] },
   amocrm: { config: ["domain"], secrets: ["access_token"], toggles: [] },
+  onlinepbx: { config: ["domain"], secrets: ["api_key"], toggles: ["create_leads", "missed_tasks"] },
 };
+const ICON: Record<Channel["provider"], string> = { meta: "instagram", amocrm: "funnel", onlinepbx: "phone" };
+const TOGGLE_ICON: Record<string, string> = { dm: "send", comments: "chat", lead_ads: "list", create_leads: "plus", missed_tasks: "repeat" };
 
 function Copy({ value, label }: { value: string; label: string }) {
   const { t } = useI18n();
@@ -53,15 +56,21 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
   const [cfg, setCfg] = useState<Record<string, string>>(() =>
     Object.fromEntries([...f.config, "responsible_id"].map((k) => [k, ch.config[k] == null ? "" : String(ch.config[k])])));
   const [keys, setKeys] = useState<Record<string, string>>({});
+  const [exts, setExts] = useState<Record<string, string>>(() => ({ ...((ch.config.extensions as Record<string, string>) ?? {}) }));
   const [test, setTest] = useState<{ ok: boolean; error?: string; [k: string]: unknown } | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const toast = useToast();
   const url = `${window.location.origin}${ch.webhook_path}`;
   const p = ch.provider;
+  // the same config key can mean different things per provider (amoCRM vs OnlinePBX domain)
+  const fkey = (k: string) => (p === "onlinepbx" && k === "domain" ? "pbx_domain" : k);
 
   const save = async (extra: Record<string, unknown> = {}) => {
     const body = {
-      config: { ...cfg, responsible_id: cfg.responsible_id ? Number(cfg.responsible_id) : null },
+      config: {
+        ...cfg, responsible_id: cfg.responsible_id ? Number(cfg.responsible_id) : null,
+        ...(p === "onlinepbx" ? { extensions: Object.fromEntries(Object.entries(exts).filter(([, v]) => v.trim())) } : {}),
+      },
       secrets: Object.fromEntries(f.secrets.map((k) => [k, keys[k] ?? ""])),
       ...extra,
     };
@@ -92,7 +101,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
     const need = lacking();
     if (need.length) {
       setMissing(need);
-      toast(t("ch.fillFirst", { fields: need.map((k) => t(`ch.f.${k}`)).join(", ") }), true);
+      toast(t("ch.fillFirst", { fields: need.map((k) => t(`ch.f.${fkey(k)}`)).join(", ") }), true);
       document.getElementById(`ch-${p}-${need[0]}`)?.focus();
       return;
     }
@@ -104,9 +113,9 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
   return (
     <div className={`card channel-card ch-${p}${ch.enabled ? " on" : ""}`}>
       <div className="ch-head">
-        <div className={`integration-icon ch-ico-${p}`}><Icon name={p === "meta" ? "instagram" : "funnel"} size={22} /></div>
+        <div className={`integration-icon ch-ico-${p}`}><Icon name={ICON[p]} size={22} /></div>
         <div className="grow">
-          <h2>{t(`ch.${p}.title`)} {p === "amocrm" && <span className="ch-optional">{t("ch.optional")}</span>}</h2>
+          <h2>{t(`ch.${p}.title`)} {p !== "meta" && <span className="ch-optional">{t("ch.optional")}</span>}</h2>
           <div className="muted small">{t(`ch.${p}.sub`)}</div>
         </div>
         <label className="switch" title={ch.enabled ? t("ch.on") : t("ch.off")}>
@@ -129,8 +138,8 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
       <div className="ch-form">
         {f.config.map((k) => (
           <label key={k} className="field">
-            <span className="field-label">{t(`ch.f.${k}`)}</span>
-            <input id={`ch-${p}-${k}`} className={`input${missing.includes(k) ? " invalid" : ""}`} value={cfg[k] ?? ""} placeholder={t(`ch.f.${k}.ph`)}
+            <span className="field-label">{t(`ch.f.${fkey(k)}`)}</span>
+            <input id={`ch-${p}-${k}`} className={`input${missing.includes(k) ? " invalid" : ""}`} value={cfg[k] ?? ""} placeholder={t(`ch.f.${fkey(k)}.ph`)}
               onChange={(e) => { setCfg((s) => ({ ...s, [k]: e.target.value })); setMissing((m) => m.filter((x) => x !== k)); }} />
           </label>
         ))}
@@ -152,12 +161,28 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
         </label>
       </div>
 
+      {p === "onlinepbx" && (
+        <div className="ch-exts">
+          <div className="field-label"><Icon name="phone" size={12} /> {t("ch.exts")}</div>
+          <p className="muted small">{t("ch.exts.hint")}</p>
+          <div className="ch-exts-grid">
+            {users.filter((u) => u.is_active).map((u) => (
+              <label key={u.id} className="ch-ext-row">
+                <span>{u.full_name}</span>
+                <input className="input" inputMode="numeric" maxLength={8} placeholder="101" value={exts[String(u.id)] ?? ""}
+                  onChange={(e) => setExts((s) => ({ ...s, [String(u.id)]: e.target.value.replace(/\D/g, "") }))} />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
       {f.toggles.length > 0 && (
         <div className="ch-toggles">
           {f.toggles.map((k) => (
             <label key={k} className={`ch-toggle${ch.config[k] !== false ? " on" : ""}`}>
               <input type="checkbox" checked={ch.config[k] !== false} disabled={busy} onChange={(e) => toggle(k, e.target.checked)} />
-              <Icon name={k === "dm" ? "send" : k === "comments" ? "chat" : "list"} size={15} />
+              <Icon name={TOGGLE_ICON[k] ?? "check"} size={15} />
               <span><b>{t(`ch.t.${k}`)}</b><small>{t(`ch.t.${k}.hint`)}</small></span>
             </label>
           ))}
@@ -190,7 +215,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
   );
 }
 
-/** Instagram and amoCRM call us from the internet: a Hub opened on localhost or a home network can't be reached. */
+/** Instagram, amoCRM and OnlinePBX call us from the internet: a Hub opened on localhost or a home network can't be reached. */
 export const isPrivateHost = (h = window.location.hostname) =>
   h === "localhost" || h.endsWith(".local") || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(h);
 
@@ -199,7 +224,7 @@ export function ChannelCards() {
   const list = useApi<Channel[]>("/integrations/channels");
   const [over, setOver] = useState<Record<string, Channel>>({});
   if (!list.data) return list.loading ? <Spinner /> : null;
-  const order: Channel["provider"][] = ["meta", "amocrm"];
+  const order: Channel["provider"][] = ["meta", "amocrm", "onlinepbx"];
   return (
     <>
       {isPrivateHost() && (
