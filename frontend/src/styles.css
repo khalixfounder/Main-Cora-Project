@@ -251,7 +251,7 @@ textarea.input { resize: vertical; min-height: 72px; }
 .palette .hit:hover, .palette .hit.sel { background: var(--accent-50); }
 
 .bell { position: relative; }
-.bell .dot { position: absolute; top: 2px; right: 2px; background: var(--danger); color: #fff; border-radius: 9px; font-size: 10px; padding: 0 5px; font-weight: 700; }
+.bell .dot { position: absolute; top: 0; right: 0; width: auto; height: 18px; min-width: 18px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; background: var(--danger); color: #fff; border-radius: 9px; font-size: 10px; line-height: 1; padding: 0 5px; font-weight: 700; border: 2px solid var(--card, #fff); transform: translate(35%, -25%); }
 .dropdown { position: absolute; right: 0; top: calc(100% + 6px); width: 360px; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); z-index: 50; max-height: 460px; overflow-y: auto; }
 .dropdown .item { padding: 10px 14px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .dropdown .item.unread { background: #f7f8ff; }
