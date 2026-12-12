@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { confirmDialog } from "../components/dialogs";
 import { GatewaysTab } from "../components/gateways";
 import { MoneyInput } from "../components/money";
-import { api } from "../api";
+import { api, API_ORIGIN } from "../api";
 import { useAuth } from "../auth";
 import { Badge, ConfirmDelete, Icon, Spinner, useAction, useToast } from "../components/ui";
 import { CURRENCIES, fmtDateTime, fmtMoney, pipelineLabel, plural, stageLabel, tariffLabel } from "../format";
@@ -382,7 +382,7 @@ function IntegrationsTab() {
   const status = useApi<BotStatus>("/integrations/bot/status");
   const [responsible, setResponsible] = useState(String(settings?.bot_responsible_id ?? 0));
   const { busy, run } = useAction();
-  const url = `${window.location.origin}/api/v1/integrations/bot/webhook`;
+  const url = `${API_ORIGIN || window.location.origin}/api/v1/integrations/bot/webhook`;
 
   const save = async () => {
     if (await run(() => api.put("/settings/bot_responsible_id", { value: Number(responsible) }), t("common.saved"))) reloadSettings();

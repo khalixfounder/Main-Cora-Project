@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { confirmDialog } from "./dialogs";
-import { api } from "../api";
+import { api, API_ORIGIN } from "../api";
 import { useAuth } from "../auth";
 import { fmtDateTime } from "../format";
 import { useApi } from "../hooks";
@@ -60,7 +60,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
   const [test, setTest] = useState<{ ok: boolean; error?: string; [k: string]: unknown } | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const toast = useToast();
-  const url = `${window.location.origin}${ch.webhook_path}`;
+  const url = `${API_ORIGIN || window.location.origin}${ch.webhook_path}`;
   const p = ch.provider;
   // the same config key can mean different things per provider (amoCRM vs OnlinePBX domain)
   const fkey = (k: string) => (p === "onlinepbx" && k === "domain" ? "pbx_domain" : k);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../api";
+import { api, API_ORIGIN } from "../api";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import { GATEWAY_LOOK } from "./paylinks";
@@ -69,7 +69,7 @@ function GatewayCard({ g, onSaved }: { g: Gateway; onSaved: () => void }) {
           <b>{t("gw.hooks")}</b>
           <small className="muted">{t(`gw.hooksHint.${g.provider}`)}</small>
           {spec.hooks.map((h) => {
-            const url = `${window.location.origin}${h}`;
+            const url = `${API_ORIGIN || window.location.origin}${h}`;
             return (
               <button key={h} type="button" className="gw-hook" onClick={() => copy(url)} title={t("pl.copy")}>
                 <code>{url}</code><Icon name="copy" size={13} />

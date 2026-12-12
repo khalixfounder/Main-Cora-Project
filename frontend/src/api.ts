@@ -1,6 +1,8 @@
 import { t } from "./i18n";
 
-const BASE = "/api/v1";
+// Backend origin (e.g. https://main-cora-project.onrender.com). Empty = same origin, via the /api proxy.
+export const API_ORIGIN = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const BASE = `${API_ORIGIN}/api/v1`;
 const ACCESS = "cora.access";
 const REFRESH = "cora.refresh";
 
