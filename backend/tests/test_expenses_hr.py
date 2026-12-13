@@ -86,3 +86,37 @@ async def test_expense_trend_by_month_and_currency(client, admin):
     assert len(tr["months"]) == 6 and tr["months"][-1] == today[:7]
     assert tr["series"]["TJS"][-1] == "150.00" and tr["series"]["USD"][-1] == "20.00"
     assert tr["series"]["TJS"][0] == "0.00"
+
+
+async def test_profit_share_on_top_of_salary(client, admin):
+    """10% of the month's profit: payments − expenses (salary payouts left out) − fixed salaries."""
+    from datetime import date
+
+    _, h = admin
+    period = date.today().strftime("%Y-%m")
+    boss = (await client.post("/hr/employees", json={"full_name": "Foyda Rahbar", "salary": "1000", "currency": "TJS",
+                                                     "profit_percent": "10"}, headers=h)).json()
+    assert boss["profit_percent"] == "10.00"
+    clerk = (await client.post("/hr/employees", json={"full_name": "Oddiy Xodim", "salary": "500", "currency": "TJS"},
+                               headers=h)).json()
+    cid = (await client.post("/customers", json={"business_name": "Foyda test", "phone": "+992900003344"}, headers=h)).json()["id"]
+    r = await client.post(f"/customers/{cid}/payments", json={"amount": "10000", "currency": "TJS", "confirm": True,
+                                                               "kind": "installation"}, headers=h)
+    assert r.status_code == 201, r.text
+    rent = next(c for c in (await client.get("/expenses/categories", headers=h)).json() if c["name"] == "Ijara")
+    await client.post("/expenses", json={"spent_on": f"{period}-05", "category_id": rent["id"], "amount": "2000",
+                                         "currency": "TJS"}, headers=h)
+    rows = {r["employee_id"]: r for r in (await client.get(f"/hr/payroll?period={period}", headers=h)).json()["rows"]}
+    # profit = 10000 − 2000 − (1000 + 500) = 6500 → 10% = 650
+    assert rows[boss["id"]]["profit_base"] == "6500.00" and rows[boss["id"]]["profit_share"] == "650.00"
+    assert rows[boss["id"]]["due"] == "1650.00"
+    assert rows[clerk["id"]]["profit_share"] == "0.00" and rows[clerk["id"]]["due"] == "500.00"
+    # paying the boss (a payroll expense) does not shrink the profit the share is counted from
+    paid = await client.post("/hr/payroll/pay", json={"employee_id": boss["id"], "period": period}, headers=h)
+    assert paid.status_code == 201 and paid.json()["amount"] == "1650.00"
+    rows = {r["employee_id"]: r for r in (await client.get(f"/hr/payroll?period={period}", headers=h)).json()["rows"]}
+    assert rows[boss["id"]]["profit_share"] == "650.00" and rows[boss["id"]]["due"] == "0.00"
+    # the percent can be changed and stays within 0..100
+    upd = await client.patch(f"/hr/employees/{boss['id']}", json={"profit_percent": "12.5"}, headers=h)
+    assert upd.json()["profit_percent"] == "12.50"
+    assert (await client.patch(f"/hr/employees/{boss['id']}", json={"profit_percent": "101"}, headers=h)).status_code == 422

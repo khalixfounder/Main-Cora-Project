@@ -15,13 +15,13 @@ import type { User } from "../types";
 type Employee = {
   id: number; full_name: string; user_id: number | null; phone: string | null; position: string | null; department: string | null;
   employment: string; status: string; hired_on: string | null; left_on: string | null; birth_date: string | null;
-  salary: string; currency: string; pay_day: number | null; passport: string | null; tax_id: string | null; card: string | null;
+  salary: string; profit_percent: string; currency: string; pay_day: number | null; passport: string | null; tax_id: string | null; card: string | null;
   address: string | null; emergency_contact: string | null; notes: string | null; away: { kind: string; until: string } | null;
 };
 type Entry = { id: number; employee_id: number; period: string; kind: string; amount: string; currency: string; paid_on: string; method: string; note: string | null; created_by_id: number | null };
 type AbsenceRow = { id: number; employee_id: number; kind: string; starts_on: string; ends_on: string; note: string | null; days: number };
 type EmployeeCard = Employee & { entries: Entry[]; absences: AbsenceRow[] };
-type SheetRow = { employee_id: number; full_name: string; position: string | null; currency: string; salary: string; bonus: string; deduction: string; advance: string; paid: string; due: string; days_away: number; pay_day: number | null; status: string };
+type SheetRow = { employee_id: number; full_name: string; position: string | null; currency: string; salary: string; profit_percent: string; profit_base: string; profit_share: string; bonus: string; deduction: string; advance: string; paid: string; due: string; days_away: number; pay_day: number | null; status: string };
 type Sheet = { period: string; rows: SheetRow[]; totals: Record<string, Record<string, string>> };
 
 const TABS = ["people", "payroll", "absences"] as const;
@@ -44,7 +44,7 @@ function EmployeeForm({ employee, onClose, onSaved }: { employee: Employee | nul
     full_name: e?.full_name ?? "", user_id: e?.user_id ? String(e.user_id) : "", phone: e?.phone ?? "",
     position: e?.position ?? "", department: e?.department ?? "", employment: e?.employment ?? "full",
     status: e?.status ?? "working", hired_on: e?.hired_on ?? "", left_on: e?.left_on ?? "", birth_date: e?.birth_date ?? "",
-    salary: e?.salary ?? "", currency: e?.currency ?? settings?.default_currency ?? "TJS", pay_day: e?.pay_day ? String(e.pay_day) : "",
+    salary: e?.salary ?? "", profit_percent: e && Number(e.profit_percent) ? String(Number(e.profit_percent)) : "", currency: e?.currency ?? settings?.default_currency ?? "TJS", pay_day: e?.pay_day ? String(e.pay_day) : "",
     passport: e?.passport ?? "", tax_id: e?.tax_id ?? "", card: e?.card ?? "", address: e?.address ?? "",
     emergency_contact: e?.emergency_contact ?? "", notes: e?.notes ?? "",
   });
@@ -55,7 +55,7 @@ function EmployeeForm({ employee, onClose, onSaved }: { employee: Employee | nul
     const n = (v: string) => (v.trim() ? v.trim() : null);
     const body = {
       ...f, user_id: f.user_id ? Number(f.user_id) : null, phone: n(f.phone), position: n(f.position), department: n(f.department),
-      hired_on: n(f.hired_on), left_on: n(f.left_on), birth_date: n(f.birth_date), salary: f.salary || "0",
+      hired_on: n(f.hired_on), left_on: n(f.left_on), birth_date: n(f.birth_date), salary: f.salary || "0", profit_percent: f.profit_percent.trim().replace(",", ".") || "0",
       pay_day: f.pay_day ? Number(f.pay_day) : null, passport: n(f.passport), tax_id: n(f.tax_id), card: n(f.card),
       address: n(f.address), emergency_contact: n(f.emergency_contact), notes: n(f.notes),
     };
@@ -75,6 +75,9 @@ function EmployeeForm({ employee, onClose, onSaved }: { employee: Employee | nul
         <Field label={t("hr.department")}><input className="input" value={f.department} onChange={set("department")} /></Field>
         <Field label={t("hr.salary")}>
           <MoneyInput value={f.salary} onChange={(v) => setF((s) => ({ ...s, salary: v }))} />
+        </Field>
+        <Field label={t("hr.profitPercent")} hint={t("hr.profitPercentHint")}>
+          <input className="input" type="number" min={0} max={100} step="0.01" value={f.profit_percent} onChange={set("profit_percent")} placeholder="0" />
         </Field>
         <Field label={t("pay.currency")}><CurrencySwitch value={f.currency} onChange={(c) => setF((s) => ({ ...s, currency: c }))} /></Field>
         <Field label={t("hr.payDay")}><input className="input" type="number" min={1} max={31} value={f.pay_day} onChange={set("pay_day")} placeholder="10" /></Field>
@@ -218,6 +221,7 @@ function EmployeeView({ id, employees, onClose, onChanged }: { id: number; emplo
             <div className="right">
               <div className="small muted">{t("hr.salary")}</div>
               <b style={{ fontSize: 20 }}>{fmtMoney(e.salary, e.currency)}</b>
+              {Number(e.profit_percent) > 0 && <div className="small muted">+ {t("hr.profitOf", { p: Number(e.profit_percent) })}</div>}
               {e.pay_day && <div className="small muted">{t("hr.payDayShort", { d: e.pay_day })}</div>}
             </div>
           </div>
@@ -302,7 +306,7 @@ function EmployeeView({ id, employees, onClose, onChanged }: { id: number; emplo
 /** Given so far against what is owed for the month, as a share 0..1. */
 function payShare(r: SheetRow | undefined): { given: number; payable: number; share: number } {
   if (!r) return { given: 0, payable: 0, share: 0 };
-  const payable = Number(r.salary) + Number(r.bonus) - Number(r.deduction);
+  const payable = Number(r.salary) + Number(r.profit_share) + Number(r.bonus) - Number(r.deduction);
   const given = Number(r.advance) + Number(r.paid);
   return { given, payable, share: payable > 0 ? Math.min(1, given / payable) : 0 };
 }
@@ -359,7 +363,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
       {sheet.data && Object.keys(sheet.data.totals).length > 0 && (
         <div className="hr-sum-grid">
           {Object.entries(sheet.data.totals).map(([cur, x]) => {
-            const payable = Number(x.salary) + Number(x.bonus) - Number(x.deduction);
+            const payable = Number(x.salary) + Number(x.profit_share) + Number(x.bonus) - Number(x.deduction);
             const given = Number(x.advance) + Number(x.paid);
             const share = payable > 0 ? Math.min(1, given / payable) : 0;
             return (
@@ -374,6 +378,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
                 <Progress share={share} tone={share >= 1 ? "ok" : undefined} />
                 <div className="hr-sum-meta">
                   <span>{t("hr.fund")}: <b>{fmtMoney(x.salary, cur)}</b></span>
+                  {Number(x.profit_share) > 0 && <span className="pos">+{fmtMoney(x.profit_share, cur)} {t("hr.profitShort")}</span>}
                   {Number(x.bonus) > 0 && <span className="pos">+{fmtMoney(x.bonus, cur)}</span>}
                   {Number(x.deduction) > 0 && <span className="neg">−{fmtMoney(x.deduction, cur)}</span>}
                   <span>{t("hr.paidOut")}: <b>{fmtMoney(given, cur)}</b></span>
@@ -387,7 +392,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
         {!sheet.data ? <Spinner /> : rows.length === 0 ? <Empty>{t("hr.emptyPeople")}</Empty> : (
           <div className="table-wrap"><table className="table hr-sheet">
             <thead><tr>
-              <th>{t("hr.employee")}</th><th className="right">{t("hr.salary")}</th><th className="right hide-md">+ {t("hr.kind.bonus")}</th>
+              <th>{t("hr.employee")}</th><th className="right">{t("hr.salary")}</th><th className="right">+ {t("hr.profitShort")}</th><th className="right hide-md">+ {t("hr.kind.bonus")}</th>
               <th className="right hide-md">− {t("hr.kind.deduction")}</th><th className="right">− {t("hr.kind.advance")}</th>
               <th className="right hide-md">− {t("hr.paid")}</th><th className="right">{t("hr.due")}</th><th />
             </tr></thead>
@@ -404,6 +409,9 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
                       </button>
                     </td>
                     <td className="right nowrap">{fmtMoney(r.salary, r.currency)}</td>
+                    <td className="right nowrap pos" title={Number(r.profit_percent) ? t("hr.profitFrom", { p: Number(r.profit_percent), base: fmtMoney(r.profit_base, r.currency) }) : undefined}>
+                      {Number(r.profit_share) ? `+${fmtMoney(r.profit_share, r.currency)}` : Number(r.profit_percent) ? `${Number(r.profit_percent)}%` : "—"}
+                    </td>
                     <td className="right nowrap pos hide-md">{Number(r.bonus) ? `+${fmtMoney(r.bonus, r.currency)}` : "—"}</td>
                     <td className="right nowrap neg hide-md">{Number(r.deduction) ? `−${fmtMoney(r.deduction, r.currency)}` : "—"}</td>
                     <td className="right nowrap">{Number(r.advance) ? fmtMoney(r.advance, r.currency) : "—"}</td>

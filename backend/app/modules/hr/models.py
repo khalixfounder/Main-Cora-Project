@@ -23,6 +23,8 @@ class Employee(IdMixin, TimestampMixin, Base):
     left_on: Mapped[date | None] = mapped_column(Date)
     birth_date: Mapped[date | None] = mapped_column(Date)
     salary: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)  # a month
+    # % of the company's monthly profit on top of the salary (see hr.router._profit_base)
+    profit_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=0, server_default="0")
     currency: Mapped[str] = mapped_column(String(3), default="TJS")
     pay_day: Mapped[int | None] = mapped_column(Integer)  # day of the month the salary is due
     passport: Mapped[str | None] = mapped_column(String(64))

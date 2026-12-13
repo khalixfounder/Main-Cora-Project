@@ -1,7 +1,9 @@
 """HR: the people on the payroll, what they earn, what they got, and the days they are away.
 
 Money in a month, per person:
-  due = salary + bonuses − deductions (fines) − advances − salary already paid
+  due = salary + profit share + bonuses − deductions (fines) − advances − salary already paid
+  profit share = profit_percent % of the month's company profit (if above zero), where
+  profit = confirmed payments − expenses (salary payouts left out) − the month's fixed salaries
 Advances and salary payments leave the till, so each one is also an expense
 (category "payroll"); bonuses and fines only change what is due.
 """
@@ -49,6 +51,7 @@ class EmployeeIn(BaseModel):
     left_on: date | None = None
     birth_date: date | None = None
     salary: Decimal = Field(default=Decimal(0), ge=0, max_digits=14, decimal_places=2)
+    profit_percent: Decimal = Field(default=Decimal(0), ge=0, le=100, max_digits=5, decimal_places=2)
     currency: Currency = "TJS"
     pay_day: int | None = Field(default=None, ge=1, le=31)
     passport: str | None = Field(default=None, max_length=64)
@@ -64,6 +67,7 @@ class EmployeeUpdate(EmployeeIn):
     employment: Literal["full", "part", "contract", "intern"] | None = None  # type: ignore[assignment]
     status: Literal["working", "vacation", "sick", "left"] | None = None  # type: ignore[assignment]
     salary: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)  # type: ignore[assignment]
+    profit_percent: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)  # type: ignore[assignment]
     currency: Currency | None = None  # type: ignore[assignment]
 
 
@@ -106,7 +110,8 @@ def _emp_out(e: Employee, away: Absence | None = None) -> dict:
     return {
         "id": e.id, "full_name": e.full_name, "user_id": e.user_id, "phone": e.phone, "position": e.position,
         "department": e.department, "employment": e.employment, "status": e.status, "hired_on": e.hired_on,
-        "left_on": e.left_on, "birth_date": e.birth_date, "salary": f"{Decimal(e.salary):.2f}", "currency": e.currency,
+        "left_on": e.left_on, "birth_date": e.birth_date, "salary": f"{Decimal(e.salary):.2f}",
+        "profit_percent": f"{Decimal(e.profit_percent or 0):.2f}", "currency": e.currency,
         "pay_day": e.pay_day, "passport": e.passport, "tax_id": e.tax_id, "card": e.card, "address": e.address,
         "emergency_contact": e.emergency_contact, "notes": e.notes, "created_at": e.created_at,
         "away": {"kind": away.kind, "until": away.ends_on} if away else None,
@@ -226,7 +231,7 @@ async def update_employee(emp_id: int, data: EmployeeUpdate, principal: Principa
         await _check_user(session, changes["user_id"], exclude=e.id)
     before = snapshot(e)
     for k, v in changes.items():
-        if v is None and k in ("full_name", "employment", "status", "salary", "currency"):
+        if v is None and k in ("full_name", "employment", "status", "salary", "profit_percent", "currency"):
             continue
         setattr(e, k, v)
     if changes.get("status") == "left" and e.left_on is None:
@@ -306,6 +311,38 @@ def _bounds(period: str) -> tuple[date, date]:
     return date(y, m, 1), date(y, m, calendar.monthrange(y, m)[1])
 
 
+async def _profit_base(session: AsyncSession, period: str, fixed: dict[str, Decimal]) -> dict[str, Decimal]:
+    """The month's profit per currency that a profit share is counted from.
+
+    Salary payouts (expenses tied to a payroll entry) are left out, otherwise paying the share would
+    shrink the profit it is counted from; the fixed salaries of the month are taken off instead."""
+    from zoneinfo import ZoneInfo
+
+    from app.core.config import get_settings
+    from app.core.dates import month_bounds
+    from app.modules.customers.models import Payment
+    from app.modules.expenses.models import Expense
+
+    y, m = map(int, period.split("-"))
+    start, end = month_bounds(y, m, ZoneInfo(get_settings().timezone))
+    first, last = _bounds(period)
+    out: dict[str, Decimal] = {}
+    for cur, amount in (await session.execute(
+        select(Payment.currency, func.sum(Payment.amount))
+        .where(Payment.status == "confirmed", Payment.paid_at >= start, Payment.paid_at < end).group_by(Payment.currency)
+    )).all():
+        out[cur] = out.get(cur, Decimal(0)) + Decimal(amount or 0)
+    for cur, amount in (await session.execute(
+        select(Expense.currency, func.sum(Expense.amount))
+        .where(Expense.deleted_at.is_(None), Expense.payroll_entry_id.is_(None),
+               Expense.spent_on >= first, Expense.spent_on <= last).group_by(Expense.currency)
+    )).all():
+        out[cur] = out.get(cur, Decimal(0)) - Decimal(amount or 0)
+    for cur, amount in fixed.items():
+        out[cur] = out.get(cur, Decimal(0)) - amount
+    return out
+
+
 async def _sheet(session: AsyncSession, period: str) -> list[dict]:
     start, end = _bounds(period)
     people = (await session.scalars(select(Employee).where(
@@ -322,13 +359,21 @@ async def _sheet(session: AsyncSession, period: str) -> list[dict]:
     for a in await session.scalars(select(Absence).where(Absence.starts_on <= end, Absence.ends_on >= start)):
         d = (min(a.ends_on, end) - max(a.starts_on, start)).days + 1
         days_away[a.employee_id] = days_away.get(a.employee_id, 0) + d
+    fixed: dict[str, Decimal] = {}
+    for e in people:
+        fixed[e.currency] = fixed.get(e.currency, Decimal(0)) + Decimal(e.salary)
+    profit = await _profit_base(session, period, fixed) if any(e.profit_percent for e in people) else {}
     rows = []
     for e in people:
         get = lambda k: sums.get((e.id, k), Decimal(0))  # noqa: E731
-        due = e.salary + get("bonus") - get("deduction") - get("advance") - get("salary")
+        pct = Decimal(e.profit_percent or 0)
+        base = profit.get(e.currency, Decimal(0))
+        share = (max(base, Decimal(0)) * pct / 100).quantize(Decimal("0.01")) if pct else Decimal(0)
+        due = e.salary + share + get("bonus") - get("deduction") - get("advance") - get("salary")
         rows.append({
             "employee_id": e.id, "full_name": e.full_name, "position": e.position, "currency": e.currency,
-            "salary": str(e.salary), "bonus": str(get("bonus")), "deduction": str(get("deduction")),
+            "salary": str(e.salary), "profit_percent": f"{pct:.2f}", "profit_base": f"{base:.2f}",
+            "profit_share": f"{share:.2f}", "bonus": str(get("bonus")), "deduction": str(get("deduction")),
             "advance": str(get("advance")), "paid": str(get("salary")), "due": str(due),
             "days_away": days_away.get(e.id, 0), "pay_day": e.pay_day, "status": e.status,
         })
@@ -341,7 +386,7 @@ async def payroll(period: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
     rows = await _sheet(session, period)
     totals: dict[str, dict[str, Decimal]] = {}
     for r in rows:
-        t = totals.setdefault(r["currency"], {k: Decimal(0) for k in ("salary", "bonus", "deduction", "advance", "paid", "due")})
+        t = totals.setdefault(r["currency"], {k: Decimal(0) for k in ("salary", "profit_share", "bonus", "deduction", "advance", "paid", "due")})
         for k in t:
             t[k] += Decimal(r[k])
     return {"period": period, "rows": rows,
