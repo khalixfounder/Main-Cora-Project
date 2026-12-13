@@ -60,16 +60,16 @@ function TariffCard({ r, currencies, dirty, busy, onEdit, onSave, onDelete }: {
     <div className={`tf-card${r.is_active ? "" : " off"}${dirty ? " dirty" : ""}`}>
       <div className="tf-top">
         <div className="tf-months"><b>{r.months}</b><span>{t("common.monthsShort")}</span></div>
-        <div className="grow">
+        <div className="tf-title">
           <input className="tf-name" value={r.name} onChange={(e) => onEdit({ name: e.target.value })} aria-label={t("common.name")} />
-          <div className="tf-meta">
-            {(r.bonus_months ?? 0) > 0
-              ? <span className="tf-bonus">🎁 +{r.bonus_months} {t("pay.bonus")} · {t("set.bonusTotal", { n: total })}</span>
-              : <span className="tf-sub">{r.is_active ? t("team.active") : t("set.off")}</span>}
-            <span className="tf-users"><Icon name="users" size={12} /> {t("st.forUsers", { n: settings?.users_included ?? 3 })}</span>
-          </div>
+          <span className="tf-sub">{r.is_active ? t("team.active") : t("set.off")}</span>
         </div>
         <Switch on={r.is_active} onChange={(v) => onEdit({ is_active: v })} label={t("col.status")} />
+      </div>
+      {/* its own row: long bonus text and the staff count wrap instead of squeezing the title */}
+      <div className="tf-meta">
+        {(r.bonus_months ?? 0) > 0 && <span className="tf-bonus">🎁 +{r.bonus_months} {t("pay.bonus")} · {t("set.bonusTotal", { n: total })}</span>}
+        <span className="tf-users"><Icon name="users" size={12} /> {t("st.forUsers", { n: settings?.users_included ?? 3 })}</span>
       </div>
       <div className="tf-steps">
         <label><small>{t("set.months")}</small><Stepper value={r.months} min={1} max={60} onChange={(n) => onEdit({ months: n })} /></label>
@@ -160,7 +160,7 @@ function TariffsTab() {
           <div className="tf-card new">
             <div className="tf-top">
               <div className="tf-months"><b>{newT.months}</b><span>{t("common.monthsShort")}</span></div>
-              <div className="grow"><input className="tf-name" autoFocus placeholder={t("set.newTariff")} value={newT.name} onChange={(e) => setNewT({ ...newT, name: e.target.value })} /></div>
+              <div className="tf-title"><input className="tf-name" autoFocus placeholder={t("set.newTariff")} value={newT.name} onChange={(e) => setNewT({ ...newT, name: e.target.value })} /></div>
             </div>
             <div className="tf-steps">
               <label><small>{t("set.months")}</small><Stepper value={newT.months} min={1} max={60} onChange={(n) => setNewT({ ...newT, months: n })} /></label>

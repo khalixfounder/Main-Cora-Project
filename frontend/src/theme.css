@@ -2111,3 +2111,19 @@ button.switch.on span::after { transform: translateX(20px); }
 .google-btn { display: flex; justify-content: center; min-height: 44px; }
 .pol-google { margin: 4px 0 12px; }
 .pol-google .input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+/* tariff cards stay tidy at any width: badge · title · switch on one row, bonus and staff count wrap below */
+.tf-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.tf-card { min-width: 0; }
+.tf-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.tf-title { min-width: 0; display: flex; flex-direction: column; }
+.tf-title .tf-name { min-width: 0; text-overflow: ellipsis; }
+.tf-title .tf-sub { margin-top: 0; }
+.tf-top > .switch, .tf-top > label { justify-self: end; }
+.tf-meta { margin-top: -6px; }
+.tf-meta .tf-bonus { white-space: normal; line-height: 1.35; }
+.tf-meta .tf-users { white-space: nowrap; }
+.tf-steps { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.tf-steps label { min-width: 0; }
+.tf-price { grid-template-columns: 44px minmax(0, 1fr); }
+.tf-foot .btn { white-space: nowrap; }
