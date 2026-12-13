@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Server-side deploy. Runs on the VPS only, as the `deploy` user, via the forced
+# command in ~/.ssh/authorized_keys. The GitHub Actions key cannot run anything else.
+#
+# Expects the repository cloned at $APP_DIR with a read-only deploy key (or HTTPS clone).
+# The production .env lives on the server and is never committed.
+set -euo pipefail
+
+APP_DIR="${APP_DIR:-/opt/cora}"
+DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/health}"
+
+cd "$APP_DIR"
+
+echo "==> Fetching origin/${DEPLOY_BRANCH}"
+git fetch --prune origin "$DEPLOY_BRANCH"
+git reset --hard "origin/${DEPLOY_BRANCH}"
+
+echo "==> Building and starting containers"
+docker compose up -d --build --remove-orphans
+
+echo "==> Waiting for health check"
+for attempt in $(seq 1 30); do
+  if curl -fsS "$HEALTH_URL" >/dev/null; then
+    echo "==> Deploy OK at $(git rev-parse --short HEAD)"
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "==> Health check failed after deploy" >&2
+docker compose ps >&2
+exit 1
