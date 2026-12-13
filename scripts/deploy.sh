@@ -8,7 +8,6 @@ set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/cora}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/health}"
 
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 
@@ -27,8 +26,11 @@ echo "==> Building and starting containers (${COMPOSE_FILE})"
 docker compose -f "$COMPOSE_FILE" up -d --build --remove-orphans
 
 echo "==> Waiting for health check"
+# The API has no host port; check it from inside the app container.
 for attempt in $(seq 1 30); do
-  if curl -fsS "$HEALTH_URL" >/dev/null; then
+  if docker compose -f "$COMPOSE_FILE" exec -T app python -c \
+      "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" \
+      >/dev/null 2>&1; then
     echo "==> Deploy OK at $(git rev-parse --short HEAD)"
     exit 0
   fi

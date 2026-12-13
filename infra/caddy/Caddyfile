@@ -1,0 +1,13 @@
+# Public entry point: HTTPS certificates are issued automatically (Let's Encrypt).
+# The domain comes from DOMAIN in .env. The DNS A record must point to the VPS,
+# and ports 80 and 443 must be open for certificate issuance and traffic.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}
