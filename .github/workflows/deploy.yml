@@ -32,4 +32,4 @@ jobs:
       # The forced command in authorized_keys runs scripts/deploy.sh on the server,
       # so this key cannot run any other command.
       - name: Run deploy on VPS
-        run: ssh deploy@${{ secrets.VPS_HOST }}
+        run: ssh -p 22022 deploy@${{ secrets.VPS_HOST }}
