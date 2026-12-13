@@ -71,3 +71,28 @@ async def test_avatar_upload_for_lead_and_self(client, admin, sales):
     assert next(x for x in staff if x["user_id"] == seller.id)["avatar"]
     assert (await client.delete(f"/avatars/lead:{lead['id']}", headers=h)).status_code == 204
     assert (await client.put("/avatars/nonsense:1", files={"file": ("a.png", PNG, "image/png")}, headers=h)).status_code == 404
+
+
+async def test_team_chat_photos_voice_files_and_map_pins(client, admin, sales):
+    me, h = admin
+    other, hs = sales
+    photo = await client.post(f"/chats/staff/{other.id}/files", headers=h,
+                              files={"file": ("rasm.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64, "image/png")}, data={"caption": "ko'ring"})
+    assert photo.status_code == 201, photo.text
+    voice = await client.post(f"/chats/staff/{other.id}/files", headers=h,
+                              files={"file": ("voice.webm", b"\x1aE\xdf\xa3" + b"0" * 64, "audio/webm")}, data={"kind": "voice"})
+    assert voice.status_code == 201, voice.text
+    pin = await client.post(f"/chats/staff/{other.id}/send", json={"location": {"lat": 38.5598, "lng": 68.787}, "text": "shu yer"}, headers=h)
+    assert pin.status_code == 201 and pin.json()["text"].startswith("[location] 38.559800,68.787000")
+    assert (await client.post(f"/chats/staff/{other.id}/send", json={}, headers=h)).status_code == 422
+    # the colleague sees the lines with their files, as someone else's; opening them marks them read
+    lines = (await client.get(f"/chats/staff/{me.id}/messages", headers=hs)).json()
+    assert [x["who"] for x in lines] == ["client", "client", "client"]
+    assert lines[0]["text"] == "[photo] ko'ring" and lines[0]["file"]["kind"] == "photo"
+    assert lines[1]["file"]["kind"] == "voice"
+    f = await client.get(lines[0]["file"]["url"].replace("/api/v1", "", 1))
+    assert f.status_code == 200 and f.content.startswith(b"\x89PNG")
+    mine = (await client.get(f"/chats/staff/{other.id}/messages", headers=h)).json()
+    assert all(x["who"] == "staff" and x["seen"] for x in mine)
+    info = (await client.get(f"/chats/staff/{other.id}", headers=h)).json()["user"]
+    assert "position" in info and info["tg_linked"] is False

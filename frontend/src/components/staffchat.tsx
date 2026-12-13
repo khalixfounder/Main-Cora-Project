@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
 import { useAuth } from "../auth";
-import { fmtDateTime, sourceLabel, stageLabel, TZ } from "../format";
+import { fmtDateTime, sourceLabel, stageLabel } from "../format";
 import { useApi } from "../hooks";
 import { useI18n } from "../i18n";
 import { Avatar } from "./installations";
+import { ChatCard } from "./chat";
 import { AvatarEdit } from "./avatar";
 import { PhoneActions, telHref } from "./phone";
-import { ErrorBox, Icon, Spinner, useToast } from "./ui";
+import { ErrorBox, Icon, Spinner } from "./ui";
 
 export type StaffChatItem = {
   user_id: number; name: string; phone: string | null; is_superadmin: boolean; avatar?: string | null;
@@ -16,7 +16,10 @@ export type StaffChatItem = {
 };
 type StaffMsg = { id: number; sender_id: number; recipient_id: number; text: string; created_at: string; read_at: string | null };
 type StaffConv = {
-  user: { id: number; name: string; avatar?: string | null; phone: string | null; email: string | null; is_active: boolean; is_superadmin: boolean; region: string | null };
+  user: {
+    id: number; name: string; avatar?: string | null; phone: string | null; email: string | null; is_active: boolean; is_superadmin: boolean;
+    region: string | null; tg_linked?: boolean; last_login_at?: string | null; position?: string | null; department?: string | null;
+  };
   messages: StaffMsg[];
 };
 export type Contact = {
@@ -24,99 +27,83 @@ export type Contact = {
   source?: string; stage?: string | null; status: string; responsible_id: number | null; at: string;
 };
 
-const TIME = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-const DAY = new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, day: "2-digit", month: "long", year: "numeric" });
 
-/** A conversation with a colleague: plain messages, read once opened, refreshed every few seconds. */
+/** A conversation with a colleague: text, photos, videos, voice, files and map pins; tap the name for their card. */
 export function StaffChatView({ userId, onBack, onRead }: { userId: number; onBack: () => void; onRead: () => void }) {
   const { t } = useI18n();
   const { me, can } = useAuth();
-  const toast = useToast();
   const { data, error, reload } = useApi<StaffConv>(`/chats/staff/${userId}`);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const count = data?.messages.length ?? 0;
+  const [info, setInfo] = useState(() => window.innerWidth >= 1500);
 
-  useEffect(() => { onRead(); }, [data, onRead]);
+  // opening the lines marks them read: let the list's unread counters follow
   useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === "visible") reload(); }, 5000);
+    onRead();
+    const id = setInterval(() => { if (document.visibilityState === "visible") onRead(); }, 6000);
     return () => clearInterval(id);
-  }, [reload]);
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [count]);
+  }, [onRead]);
 
-  const send = async () => {
-    const body = text.trim();
-    if (!body || busy) return;
-    setBusy(true);
-    try {
-      await api.post(`/chats/staff/${userId}`, { text: body });
-      setText("");
-      reload();
-    } catch {
-      toast(t("chat.failed"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  let lastDay = "";
+  const u = data?.user;
   return (
-    <div className="chat-view">
+    <div className={`chat-view${info && u ? " with-info" : ""}`}>
       <div className="chat-main">
         <div className="chat-pane-head">
           <button className="icon-x chats-back" onClick={onBack} aria-label={t("nav.chats")}><Icon name="back" size={16} /></button>
-          {error ? <ErrorBox error={error} /> : !data ? <Spinner /> : (
-            <div className="chat-head-main">
-              <AvatarEdit subject={`user:${data.user.id}`} name={data.user.name} src={data.user.avatar} size={40}
-                canEdit={can("users.manage") || data.user.id === me?.user.id} onChange={() => reload()} />
+          {error ? <ErrorBox error={error} /> : !u ? <Spinner /> : (
+            <button className="chat-head-main" onClick={() => setInfo((v) => !v)} title={t("chat.info")}>
+              <Avatar name={u.name} size={40} src={u.avatar} />
               <span className="chat-head-text">
-                <b className="chat-title">{data.user.name}</b>
+                <b className="chat-title">{u.name}</b>
                 <span className="chat-sub">
-                  <span className="head-status staff">{data.user.is_superadmin ? t("user.superadmin") : t("chats.colleague")}</span>
-                  {data.user.phone && <span>{data.user.phone}</span>}
+                  <span className="head-status staff">{u.is_superadmin ? t("user.superadmin") : u.position || t("chats.colleague")}</span>
+                  {u.phone && <span>{u.phone}</span>}
                 </span>
               </span>
-            </div>
+            </button>
           )}
-          {data?.user.phone && <PhoneActions phone={data.user.phone} />}
-        </div>
-        <div className="chat-card bare">
-          <div className="chat" ref={box}>
-            {data && data.messages.length === 0 && <div className="chat-empty-note">{t("chats.staffEmpty")}</div>}
-            {data?.messages.map((m) => {
-              const day = DAY.format(new Date(m.created_at));
-              const newDay = day !== lastDay;
-              lastDay = day;
-              const mine = m.sender_id === me?.user.id;
-              return (
-                <div key={m.id} style={{ display: "contents" }}>
-                  {newDay && <div className="chat-day"><span>{day}</span></div>}
-                  <div className={`bubble ${mine ? "staff" : "client"}`}>
-                    <div className="text">{m.text}</div>
-                    <div className="at" title={fmtDateTime(m.created_at)}>
-                      {TIME.format(new Date(m.created_at))}
-                      {mine && <span className={`ticks${m.read_at ? " two" : ""}`}>{m.read_at ? "✓✓" : "✓"}</span>}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {data?.user.is_active !== false && (
-            <div className="chat-compose">
-              <div className="compose-row">
-                <textarea className="compose-input" rows={1} maxLength={4000} value={text} placeholder={t("chat.placeholder")}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-                <button className="send-round" disabled={busy || !text.trim()} onClick={send} title={t("chat.send")} aria-label={t("chat.send")}>
-                  <Icon name="send" size={18} />
-                </button>
-              </div>
-            </div>
+          {u?.phone && <PhoneActions phone={u.phone} />}
+          {u && (
+            <button className={`icon-x info-toggle${info ? " on" : ""}`} onClick={() => setInfo((v) => !v)} title={t("chat.info")} aria-label={t("chat.info")}>
+              <Icon name="info" size={16} />
+            </button>
           )}
         </div>
+        <ChatCard bare direct path={`/chats/staff/${userId}/messages`}
+          sendPath={u && u.is_active !== false ? `/chats/staff/${userId}/send` : undefined} />
       </div>
+      {info && u && (
+        <aside className="chat-info">
+          <div className="chat-info-head">
+            <b>{t("chat.info")}</b>
+            <button className="icon-x" onClick={() => setInfo(false)} aria-label={t("common.close")}><Icon name="x" size={15} /></button>
+          </div>
+          <div className="chat-info-hero">
+            <AvatarEdit subject={`user:${u.id}`} name={u.name} src={u.avatar} size={76}
+              canEdit={can("users.manage") || u.id === me?.user.id} onChange={() => reload()} />
+            <h3>{u.name}</h3>
+            <span className="head-status staff">{u.is_superadmin ? t("user.superadmin") : t("chats.colleague")}</span>
+            {u.phone && <a href={telHref(u.phone)} className="chat-info-phone">{u.phone}</a>}
+            {u.phone && <PhoneActions phone={u.phone} />}
+          </div>
+          <div className="info-list">
+            {u.position && <Row icon="briefcase" label={t("hr.position")}>{u.position}</Row>}
+            {u.department && <Row icon="users" label={t("hr.department")}>{u.department}</Row>}
+            {u.email && <Row icon="send" label="Email"><a href={`mailto:${u.email}`}>{u.email}</a></Row>}
+            {u.region && <Row icon="pin" label={t("f.region")}>{u.region}</Row>}
+            <Row icon="send" label="Telegram">{u.tg_linked ? t("chats.tgLinked") : t("chats.tgNotLinked")}</Row>
+            <Row icon="clock" label={t("chats.lastSeen")}>{u.last_login_at ? fmtDateTime(u.last_login_at) : "—"}</Row>
+            {!u.is_active && <Row icon="alert" label={t("col.status")}>{t("chats.blocked")}</Row>}
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+function Row({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="info-row">
+      <span className="info-ico"><Icon name={icon} size={15} /></span>
+      <span className="info-body"><small>{label}</small><span>{children}</span></span>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
-import { api } from "../api";
+import { api, API_ORIGIN } from "../api";
 import { requisitesText, type Requisites } from "./paycard";
 import { fmtDateTime, TZ } from "../format";
 import { useApi } from "../hooks";
@@ -38,8 +38,8 @@ function rich(text: string): React.ReactNode[] {
 /** Who wrote a line, what it carries ("[photo] caption", "[location] lat,lng") and its text. */
 function parse(m: BotMessage): Parsed {
   let text = m.text;
-  let who: Who = m.role === "user" ? "client" : "bot";
-  if (m.role !== "user" && text.startsWith("[manager]")) {
+  let who: Who = m.who ?? (m.role === "user" ? "client" : "bot");
+  if (!m.who && m.role !== "user" && text.startsWith("[manager]")) {
     who = "staff";
     text = text.replace(/^\[manager\]\s*/, "");
   }
@@ -77,8 +77,10 @@ function size(n: number) {
 }
 
 /** A photo, video, voice message, file or map pin inside a chat bubble. */
-function Attachment({ tag, file, body }: { tag: string; file?: BotFile | null; body: string }) {
+function Attachment({ tag, file: raw, body }: { tag: string; file?: BotFile | null; body: string }) {
   const { t } = useI18n();
+  // signed file links are "/api/v1/...": when the site and the API live apart, they point at the API
+  const file = raw && raw.url.startsWith("/") ? { ...raw, url: `${API_ORIGIN}${raw.url}` } : raw;
   if (tag === "location") {
     const c = coordsIn(body.split("\n")[0]);
     if (!c) return null;
@@ -209,7 +211,11 @@ type Picked = { f: File; kind: "auto" | "document"; preview: string | null };
  * With `sendPath`, staff write to the customer through the bot: text, photos and videos,
  * files, voice messages recorded right here, and map pins.
  */
-export function ChatCard({ path, title, sendPath, bare }: { path: string; title?: string; sendPath?: string; bare?: boolean }) {
+export function ChatCard({ path, title, sendPath, bare, direct }: {
+  path: string; title?: string; sendPath?: string; bare?: boolean;
+  /** team chat: a line is saved at once (no bot in between), the ticks come from `seen` */
+  direct?: boolean;
+}) {
   const { t } = useI18n();
   const toast = useToast();
   const { data, reload } = useApi<BotMessage[]>(path);
@@ -300,8 +306,10 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
   useEffect(() => () => { if (file?.preview) URL.revokeObjectURL(file.preview); }, [file]);
   useEffect(() => () => recorder.current?.stream.getTracks().forEach((tr) => tr.stop()), []);
 
-  const addPending = (tag: string | null, body: string, label: string, cmd?: number) =>
+  const addPending = (tag: string | null, body: string, label: string, cmd?: number) => {
+    if (direct) { reload(); return; } // already in the conversation
     setPending((ps) => [...ps, { key: Date.now() + Math.random(), tag, body, label, at: Date.now(), cmd, status: "queued" }]);
+  };
   type Sent = { command_id?: number };
 
   const choose = (f: File | undefined, kind: "auto" | "document") => {
@@ -416,12 +424,12 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
             const hidden = p.tag === "file" && !m.file; // "[file] name" with no file yet: the chip already says it
             const newDay = i === 0 || DAY(new Date(data[i - 1].sent_at)) !== DAY(new Date(m.sent_at));
             const out = p.who !== "client";
-            const seen = out && m.sent_at <= lastClientAt;
+            const seen = out && (m.seen ?? m.sent_at <= lastClientAt);
             return (
               <Fragment key={m.id}>
                 {newDay && <div className="chat-day"><span>{dayLabel(m.sent_at, t)}</span></div>}
                 <div className={`bubble ${p.who}${p.tag && (m.file || p.tag === "location") ? " media" : ""}`}>
-                  <div className="who">{p.who === "client" ? t("chat.client") : p.who === "staff" ? (m.author ? `${t("chat.staff")} · ${m.author}` : t("chat.staff")) : "Cora AI"}</div>
+                  {!direct && <div className="who">{p.who === "client" ? t("chat.client") : p.who === "staff" ? (m.author ? `${t("chat.staff")} · ${m.author}` : t("chat.staff")) : "Cora AI"}</div>}
                   {p.tag && <Attachment tag={p.tag} file={m.file} body={p.body} />}
                   {caption && !hidden && <div className="text">{rich(caption)}</div>}
                   <div className="at" title={fmtDateTime(m.sent_at)}>
@@ -486,7 +494,7 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
                     <button role="menuitem" disabled={!!file} onClick={() => { setMenu(false); setLocOpen(true); }}>
                       <span className="am-ico loc"><Icon name="pin" size={16} /></span>{t("chat.location")}
                     </button>
-                    <button role="menuitem" onClick={async () => {
+                    {!direct && <button role="menuitem" onClick={async () => {
                       setMenu(false);
                       const r = await api.get<{ account: Requisites | null }>("/accounts/requisites");
                       if (!r.account) { toast(t("acc.noPrimary")); return; }
@@ -494,7 +502,7 @@ export function ChatCard({ path, title, sendPath, bare }: { path: string; title?
                       area.current?.focus();
                     }}>
                       <span className="am-ico card"><Icon name="card" size={16} /></span>{t("acc.sendCard")}
-                    </button>
+                    </button>}
                   </div>
                 )}
                 <input ref={mediaInput} type="file" hidden accept="image/*,video/*" onChange={(e) => { choose(e.target.files?.[0], "auto"); e.target.value = ""; }} />

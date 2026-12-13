@@ -193,7 +193,11 @@ export type BotInfo = {
 };
 
 export type BotFile = { url: string; kind: string; name: string | null; mime: string; size: number };
-export type BotMessage = { id: number; role: string; text: string; sent_at: string; author?: string | null; file?: BotFile | null };
+export type BotMessage = {
+  id: number; role: string; text: string; sent_at: string; author?: string | null; file?: BotFile | null;
+  /** team chat: who wrote it from the reader's side, and whether the colleague opened it */
+  who?: "client" | "staff"; seen?: boolean;
+};
 
 export type ChatItem = {
   conversation_id: string;
