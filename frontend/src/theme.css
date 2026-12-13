@@ -2098,3 +2098,8 @@ button.switch.on span::after { transform: translateX(20px); }
 .hr-sum-value.neg, .small.neg { color: #d64545; }
 .hr-over { background: #fdecec; color: #b83232; border: 0; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .hr-over:hover { background: #fadcdc; }
+
+/* HR form: a new Cora login for the employee */
+.hr-acc { border: 1px dashed var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #f8fafd; }
+.hr-acc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hr-acc-head small { color: var(--text-2); }

@@ -11,7 +11,7 @@ import { Badge, ConfirmDelete, Empty, Field, Icon, Modal, Spinner, useAction, us
 import { fmtDate, fmtMoney, monthLabel, toDateInput } from "../format";
 import { useApi, useDebounced } from "../hooks";
 import { useI18n } from "../i18n";
-import type { User } from "../types";
+import type { Role, User } from "../types";
 
 type Employee = {
   id: number; full_name: string; user_id: number | null; phone: string | null; position: string | null; department: string | null;
@@ -37,9 +37,12 @@ function statusTone(s: string): "success" | "warning" | "info" | undefined {
 }
 
 function EmployeeForm({ employee, onClose, onSaved }: { employee: Employee | null; onClose: () => void; onSaved: (e: Employee) => void }) {
-  const { t } = useI18n();
-  const { settings } = useAuth();
+  const { t, lang } = useI18n();
+  const { settings, can } = useAuth();
+  const toast = useToast();
   const users = useApi<{ items: User[] }>("/users", { limit: 500 });
+  const roles = useApi<Role[]>(can("users.create") ? "/roles" : null);
+  const [acc, setAcc] = useState({ email: "", phone: "", password: "", role: "", show: true });
   const e = employee;
   const [f, setF] = useState({
     full_name: e?.full_name ?? "", user_id: e?.user_id ? String(e.user_id) : "", phone: e?.phone ?? "",
@@ -55,11 +58,23 @@ function EmployeeForm({ employee, onClose, onSaved }: { employee: Employee | nul
     ev.preventDefault();
     const n = (v: string) => (v.trim() ? v.trim() : null);
     const body = {
-      ...f, user_id: f.user_id ? Number(f.user_id) : null, phone: n(f.phone), position: n(f.position), department: n(f.department),
+      ...f, user_id: f.user_id && f.user_id !== "new" ? Number(f.user_id) : null as number | null, phone: n(f.phone), position: n(f.position), department: n(f.department),
       hired_on: n(f.hired_on), left_on: n(f.left_on), birth_date: n(f.birth_date), salary: f.salary || "0", profit_percent: f.profit_percent.trim().replace(",", ".") || "0",
       pay_day: f.pay_day ? Number(f.pay_day) : null, passport: n(f.passport), tax_id: n(f.tax_id), card: n(f.card),
       address: n(f.address), emergency_contact: n(f.emergency_contact), notes: n(f.notes),
     };
+    if (f.user_id === "new") {
+      if (!acc.email.trim() && !(acc.phone || f.phone)) return toast(t("hr.acc.needLogin"), true);
+      if (acc.password.length < 8) return toast(t("team.password.hint"), true);
+      const u = await run(() => api.post<User>("/users", {
+        full_name: f.full_name.trim(), email: acc.email.trim() || null, phone: n(acc.phone) ?? n(f.phone), password: acc.password,
+        role_ids: acc.role ? [Number(acc.role)] : [], language: lang,
+      }), t("hr.acc.created"));
+      if (!u) return;
+      body.user_id = u.id;
+      setF((s) => ({ ...s, user_id: String(u.id) }));
+      users.reload();
+    }
     const saved = await run(() => (e ? api.patch<Employee>(`/hr/employees/${e.id}`, body) : api.post<Employee>("/hr/employees", body)),
       e ? t("common.saved") : t("common.added"));
     if (saved) onSaved(saved);
@@ -97,9 +112,40 @@ function EmployeeForm({ employee, onClose, onSaved }: { employee: Employee | nul
         <Field label={t("hr.login")}>
           <select className="input" value={f.user_id} onChange={set("user_id")}>
             <option value="">{t("hr.noLogin")}</option>
+            {can("users.create") && <option value="new">+ {t("hr.acc.new")}</option>}
             {(users.data?.items ?? []).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
           </select>
         </Field>
+        {f.user_id === "new" && (
+          <div className="hr-acc" style={{ gridColumn: "1 / -1" }}>
+            <div className="hr-acc-head"><Icon name="key" size={16} /> <b>{t("hr.acc.title")}</b><small>{t("hr.acc.lead")}</small></div>
+            <div className="form-grid">
+              <Field label={t("hr.acc.email")} hint={t("hr.acc.emailHint")}>
+                <input className="input" type="email" value={acc.email} onChange={(ev) => setAcc({ ...acc, email: ev.target.value })}
+                  placeholder="ism@gmail.com" autoComplete="off" />
+              </Field>
+              <Field label={t("hr.acc.phone")} hint={t("hr.acc.phoneHint")}>
+                <PhoneInput value={acc.phone || f.phone} onChange={(v) => setAcc({ ...acc, phone: v })} />
+              </Field>
+              <Field label={t("login.password")} required hint={t("team.password.hint")}>
+                <div className="row" style={{ gap: 6 }}>
+                  <input className="input" type={acc.show ? "text" : "password"} value={acc.password} minLength={8} required
+                    onChange={(ev) => setAcc({ ...acc, password: ev.target.value })} autoComplete="new-password" />
+                  <button type="button" className="btn" title={t("hr.acc.generate")} onClick={() => setAcc({ ...acc, password: genPassword(), show: true })}>
+                    <Icon name="key" size={14} /> {t("hr.acc.generate")}
+                  </button>
+                </div>
+              </Field>
+              <Field label={t("hr.acc.role")}>
+                <select className="input" value={acc.role} onChange={(ev) => setAcc({ ...acc, role: ev.target.value })}>
+                  <option value="">—</option>
+                  {(roles.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+              </Field>
+            </div>
+            <small className="muted">{t("hr.acc.tell")}</small>
+          </div>
+        )}
         <Field label={t("hr.birthDate")}><input className="input" type="date" value={f.birth_date} onChange={set("birth_date")} /></Field>
         <Field label={t("hr.passport")}><input className="input" value={f.passport} onChange={set("passport")} /></Field>
         <Field label={t("hr.taxId")}><input className="input" value={f.tax_id} onChange={set("tax_id")} /></Field>
@@ -375,6 +421,14 @@ function MonthEntries({ period, currency, manage, onClose, onChanged }: {
       )}
     </Modal>
   );
+}
+
+/** A readable starting password: no look-alike letters, 12 characters. */
+function genPassword(): string {
+  const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const buf = new Uint32Array(12);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (x) => abc[x % abc.length]).join("");
 }
 
 function PayrollTab({ open }: { open: (id: number) => void }) {
