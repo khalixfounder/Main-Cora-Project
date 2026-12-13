@@ -11,6 +11,10 @@ class LoginIn(BaseModel):
     password: str
 
 
+class GoogleIn(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096, description="Google Sign-In ID token")
+
+
 class RefreshIn(BaseModel):
     refresh_token: str
 

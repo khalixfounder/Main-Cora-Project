@@ -2103,3 +2103,11 @@ button.switch.on span::after { transform: translateX(20px); }
 .hr-acc { border: 1px dashed var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #f8fafd; }
 .hr-acc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hr-acc-head small { color: var(--text-2); }
+
+/* sign in with Google */
+.google-login { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.google-or { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 12.5px; }
+.google-or::before, .google-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.google-btn { display: flex; justify-content: center; min-height: 44px; }
+.pol-google { margin: 4px 0 12px; }
+.pol-google .input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }

@@ -23,6 +23,7 @@ DEFINITIONS: dict[str, tuple[object, type, str]] = {
     "lockout_attempts": (5, int, "Nechta noto'g'ri paroldan keyin vaqtincha bloklanadi"),
     "lockout_minutes": (15, int, "Bloklash muddati, daqiqa"),
     "password_min_length": (10, int, "Parolning eng kam uzunligi"),
+    "google_client_id": ("", str, "Google bilan kirish: OAuth Client ID (bo'sh — o'chiq)"),
     "session_idle_days": (14, int, "Shuncha kun ishlatilmagan sessiya avtomatik yopiladi"),
     "regions": (
         [

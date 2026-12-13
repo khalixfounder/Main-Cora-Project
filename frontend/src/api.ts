@@ -115,7 +115,7 @@ async function raw(method: string, path: string, body?: unknown, retry = true, p
     headers,
     body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
   });
-  if (res.status === 401 && retry && !path.startsWith("/auth/login")) {
+  if (res.status === 401 && retry && !path.startsWith("/auth/login") && !path.startsWith("/auth/google")) {
     if (await tryRefresh()) return raw(method, path, body, false, password);
     tokens.clear();
     window.dispatchEvent(new Event("cora:logout"));

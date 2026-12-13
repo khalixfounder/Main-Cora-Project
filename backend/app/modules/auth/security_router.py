@@ -156,7 +156,8 @@ async def overview(_: Principal = Depends(require("users.manage")), session: Asy
     return {
         "policy": {"twofa_mode": policy, "lockout_attempts": limit, "lockout_minutes": minutes,
                    "password_min_length": await get_value(session, "password_min_length"),
-                   "session_idle_days": await get_value(session, "session_idle_days")},
+                   "session_idle_days": await get_value(session, "session_idle_days"),
+                   "google_client_id": await get_value(session, "google_client_id") or ""},
         "stats": {"active_sessions": len(rows), "failed_24h": failed_24h, "logins_24h": ok_24h,
                   "locked": len(locked), "users": len(users), "twofa_users": protected},
         "sessions": [_session_out(us, None, u) for us, u in rows],

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { GoogleButton } from "../components/google";
 import { api } from "../api";
 import { useAuth, type TwoFA } from "../auth";
 import { ErrorBox, Field, Icon } from "../components/ui";
@@ -8,7 +9,7 @@ import type { Country } from "../countries";
 import { strength } from "./Security";
 
 export default function LoginPage() {
-  const { login, verifyCode } = useAuth();
+  const { login, loginGoogle, verifyCode } = useAuth();
   const [twofa, setTwofa] = useState<TwoFA | null>(null);
   const { t } = useI18n();
   const [form, setForm] = useState({ login: "", password: "" });
@@ -24,6 +25,18 @@ export default function LoginPage() {
     setError(null);
     try {
       setTwofa(await login(loginValue(form.login, country), form.password));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const google = async (credential: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setTwofa(await loginGoogle(credential));
     } catch (err) {
       setError(err);
     } finally {
@@ -77,6 +90,7 @@ export default function LoginPage() {
           <button className="btn primary" disabled={busy} style={{ padding: "10px 14px" }}>
             {busy ? t("login.busy") : t("login.submit")}
           </button>
+          <GoogleButton onCredential={google} />
         </form>
         )}
       </div>

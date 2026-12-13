@@ -33,7 +33,8 @@ async def settings_schema(_: Principal = Depends(get_principal)) -> list[dict]:
     ]
 
 
-SECURITY_KEYS = {"twofa_mode", "lockout_attempts", "lockout_minutes", "password_min_length", "session_idle_days"}
+SECURITY_KEYS = {"twofa_mode", "lockout_attempts", "lockout_minutes", "password_min_length", "session_idle_days",
+                 "google_client_id"}
 
 
 @router.put("/{key}")

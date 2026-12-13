@@ -147,6 +147,7 @@ PUBLIC = {
     ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/login/2fa"), ("POST", "/api/v1/auth/login/2fa/resend"),
     ("POST", "/api/v1/auth/refresh"), ("POST", "/api/v1/auth/logout"), ("POST", "/api/v1/auth/password/forgot"),
     ("POST", "/api/v1/auth/password/forgot/verify"), ("POST", "/api/v1/auth/password/reset"),
+    ("GET", "/api/v1/auth/options"), ("POST", "/api/v1/auth/google"),
 }
 
 

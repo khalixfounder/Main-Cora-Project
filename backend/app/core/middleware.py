@@ -30,11 +30,13 @@ HEADERS = [
     (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"),
 ]
 # The web app (served from the same address in the cloud): only its own scripts, no inline script,
-# the one outside frame it uses (an OpenStreetMap pin in chats), never framed itself.
+# the outside frames it uses (an OpenStreetMap pin in chats, the Google sign-in button), never framed itself.
 WEB_CSP = (b"content-security-policy",
-           b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-           b"media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; "
-           b"frame-src https://www.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'self'; "
+           b"default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; "
+           b"style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; "
+           b"media-src 'self' blob:; connect-src 'self' https://accounts.google.com/gsi/; font-src 'self' data:; "
+           b"frame-src https://www.openstreetmap.org https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; "
+           b"form-action 'self'; "
            b"frame-ancestors 'none'")
 HSTS = (b"strict-transport-security", b"max-age=63072000; includeSubDomains")
 

@@ -117,6 +117,41 @@ async def login(data: s.LoginIn, request: Request, session: AsyncSession = Depen
     return await _finish_login(session, user, ip, ua, twofa=False)
 
 
+@auth_router.get("/options")
+async def login_options(session: AsyncSession = Depends(get_session)) -> dict:
+    """What the sign-in page may show before anyone is signed in (the Google button's Client ID is public)."""
+    return {"google_client_id": (await get_value(session, "google_client_id")) or None}
+
+
+@auth_router.post("/google", response_model=s.LoginOut)
+async def login_google(data: s.GoogleIn, request: Request, session: AsyncSession = Depends(get_session)):
+    from app.modules.auth import google
+
+    ip, ua = sec.client_info(request)
+    client_id = await get_value(session, "google_client_id")
+    if not client_id:
+        raise AuthError("Google sign-in is off", code="google_off")
+    try:
+        email = await google.verify(data.credential, client_id)
+    except google.GoogleTokenError as exc:
+        await sec.note_attempt("google", None, ip, ua, False, f"google_{exc}"[:32])
+        raise AuthError("Google could not confirm this account", code="google_invalid") from exc
+    user = await session.scalar(select(User).where(func.lower(User.email) == email))
+    if user is None:
+        await sec.note_attempt(email[:254], None, ip, ua, False, "google_no_account")
+        raise AuthError("No Cora login has this Google e-mail", code="google_no_account")
+    if not user.is_active:
+        await sec.note_attempt(email[:254], user.id, ip, ua, False, "inactive")
+        raise AuthError("User inactive", code="user_inactive")
+    if await sec.needs_code(session, user):
+        ch = await sec.start_challenge(session, user, ip, ua)
+        session.add(LoginAttempt(login=email[:254], user_id=user.id, ip=ip, user_agent=ua, success=False, reason="2fa_sent"))
+        await session.commit()
+        return s.LoginOut(twofa={"challenge": ch.id, "via": "telegram", "hint": sec.tg_hint(user),
+                                 "expires_at": ch.expires_at.isoformat()})
+    return await _finish_login(session, user, ip, ua, twofa=False)
+
+
 async def _challenge(session: AsyncSession, cid: str, purpose: str = "login") -> tuple[LoginChallenge, User]:
     ch = await session.get(LoginChallenge, cid, with_for_update=True)
     if (ch is None or ch.purpose != purpose or ch.used_at is not None or ch.expires_at < utcnow()

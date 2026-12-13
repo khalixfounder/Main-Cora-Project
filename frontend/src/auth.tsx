@@ -11,6 +11,7 @@ type AuthState = {
   settings: Settings | null;
   users: User[];
   login: (login: string, password: string) => Promise<TwoFA | null>;
+  loginGoogle: (credential: string) => Promise<TwoFA | null>;
   verifyCode: (challenge: string, code: string) => Promise<void>;
   logout: () => void;
   can: (permission: string) => boolean;
@@ -93,6 +94,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [loadMe],
   );
+  const loginGoogle = useCallback(
+    async (credential: string) => {
+      const t = await api.post<LoginOut>("/auth/google", { credential });
+      if (t.twofa || !t.access_token || !t.refresh_token) return t.twofa;
+      tokens.set(t.access_token, t.refresh_token);
+      await loadMe(true);
+      return null;
+    },
+    [loadMe],
+  );
   const verifyCode = useCallback(
     async (challenge: string, code: string) => {
       const t = await api.post<LoginOut>("/auth/login/2fa", { challenge, code });
@@ -116,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       settings,
       users,
       login,
+      loginGoogle,
       verifyCode,
       logout,
       can: (p) => !!me && (me.user.is_superadmin || p in me.permissions),
@@ -128,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reloadUsers,
       reloadMe: () => loadMe(true),
     }),
-    [me, ready, settings, users, login, verifyCode, logout, reloadSettings, reloadUsers, loadMe],
+    [me, ready, settings, users, login, loginGoogle, verifyCode, logout, reloadSettings, reloadUsers, loadMe],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

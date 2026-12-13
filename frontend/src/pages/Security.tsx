@@ -15,7 +15,7 @@ type Attempt = { id: number; login: string; user_id: number | null; ip: string |
 type Mine = { twofa_enabled: boolean; twofa_policy: string; twofa_active: boolean; twofa_forced: boolean; tg_linked: boolean;
   password_changed_at: string | null; password_min_length: number; sessions: Sess[]; attempts: Attempt[] };
 type Overview = {
-  policy: { twofa_mode: string; lockout_attempts: number; lockout_minutes: number; password_min_length: number; session_idle_days: number };
+  policy: { twofa_mode: string; lockout_attempts: number; lockout_minutes: number; password_min_length: number; session_idle_days: number; google_client_id: string };
   stats: { active_sessions: number; failed_24h: number; logins_24h: number; locked: number; users: number; twofa_users: number };
   sessions: Sess[]; attempts: Attempt[]; locked: { login: string; retry_after: number }[];
   admins_without_2fa: { id: number; full_name: string; tg_linked: boolean }[];
@@ -201,6 +201,12 @@ function PolicyCard({ p, onSaved }: { p: Overview["policy"]; onSaved: () => void
         {num("password_min_length", 8, 64)}
         {num("session_idle_days", 1, 365)}
       </div>
+      <label className="field pol-google">
+        <span>{t("sec.p.google_client_id")}</span>
+        <input className="input" value={f.google_client_id} disabled={!editable} placeholder="1234567890-xxxx.apps.googleusercontent.com"
+          onChange={(e) => setF({ ...f, google_client_id: e.target.value.trim() })} spellCheck={false} autoComplete="off" />
+        <span className="hint">{t("sec.p.google_client_id.hint", { origin: window.location.origin })}</span>
+      </label>
       {editable && <button className="btn primary" disabled={busy} onClick={save}>{t("common.save")}</button>}
     </div>
   );
