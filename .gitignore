@@ -12,3 +12,4 @@ build/
 *.log
 *.tsbuildinfo
 backend/data/
+!frontend/.env.production
