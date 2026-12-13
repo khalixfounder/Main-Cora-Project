@@ -6,8 +6,9 @@
 #   POSTGRES_PASSWORD   database password (URL-safe: letters, digits, - _ . ~)
 #   JWT_SECRET          at least 32 random characters
 #   SUPERADMIN_*        first admin, created by bootstrap if missing
-#   CORS_ORIGINS        e.g. ["https://your-frontend-domain"]
-# Optional: APP_PORT (host port for the API, default 8000).
+#   DOMAIN              public domain, e.g. cora.example.com (DNS A record -> this VPS)
+#   CORS_ORIGINS        e.g. ["https://cora.example.com"]
+# Ports 80 and 443 must be open on the VPS: Caddy gets HTTPS certificates and serves the app.
 
 name: cora-hub-prod
 
@@ -43,11 +44,28 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "${APP_PORT:-8000}:8000"
+    # No host port: only Caddy reaches the API, over the internal network.
     volumes:
       - botfiles:/app/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
 
 volumes:
   pgdata:
   botfiles:
+  caddy_data:
+  caddy_config:
