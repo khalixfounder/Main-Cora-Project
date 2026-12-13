@@ -16,7 +16,7 @@ from app.core.query import like
 from app.modules.audit.service import record
 from app.modules.auth.models import User
 from app.modules.crm.models import Lead, PipelineStage
-from app.modules.integrations import channels, files, meta, outbound
+from app.modules.integrations import channels, files, meta, outbound, whatsapp
 from app.modules.integrations.models import BotMessage
 from app.modules.support.models import SupportTicket
 from app.modules.support.schemas import MessageOut, SendIn
@@ -24,7 +24,7 @@ from app.modules.support.schemas import MessageOut, SendIn
 router = APIRouter(prefix="/chats", tags=["chats"])
 SOURCE = "cora_bot"
 # Leads whose conversation lives in the Hub: the Telegram bot and Instagram (Direct, comments).
-CHAT_SOURCES = ("cora_bot", "instagram")
+CHAT_SOURCES = ("cora_bot", "instagram", "whatsapp")
 
 
 def _ticket_of(conv, principal: Principal, code: str):
@@ -161,7 +161,7 @@ async def _describe(session: AsyncSession, rows) -> list[dict]:
             "name": (l.title if l else None) or (t.contact_name if t else None) or (t.title if t else None) or f"#{r.conversation_id}",
             "phone": (l.phone if l else None) or (t.phone if t else None),
             "channel": (t.channel if t else None) or bot.get("channel")
-            or (l.source if l is not None and l.external_source == "instagram" else None) or "telegram",
+            or (l.source if l is not None and l.external_source in ("instagram", "whatsapp") else None) or "telegram",
             "language": bot.get("language"),
             "last_text": r.text, "last_role": r.role, "last_at": r.sent_at, "last_file": bool(r.file_key),
             "first_at": r.first_at, "count": r.n, "media": r.media,
@@ -296,6 +296,8 @@ async def chat_send(conv: str, data: SendIn, principal: Principal = Depends(_req
     await _conversation(session, principal, conv, write=True)
     if conv.startswith(("ig:", "igc:")):
         return await _send_instagram(session, principal, conv, data)
+    if conv.startswith("wa:"):
+        return await _send_whatsapp(session, principal, conv, data)
     location = data.location.model_dump() if data.location else None
     cmd = outbound.send_text(session, conv, data.text, await session.get(User, principal.id), location)
     await session.flush()
@@ -315,8 +317,8 @@ async def chat_file(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     await _conversation(session, principal, conv, write=True)
-    if conv.startswith(("ig:", "igc:")):
-        raise ChannelRefused("Instagram chats take text only for now", code="instagram_text_only")
+    if conv.startswith(("ig:", "igc:", "wa:")):
+        raise ChannelRefused("Instagram and WhatsApp chats take text only for now", code="instagram_text_only")
     data = await file.read(files.MAX_SIZE + 1)
     cmd = await outbound.attach(session, conv, data, file.filename, file.content_type, caption, kind,
                                 await session.get(User, principal.id))
@@ -359,5 +361,32 @@ async def _send_instagram(session: AsyncSession, principal: Principal, conv: str
         lead.last_touch_at = utcnow()
     record(session, actor_id=principal.id, action="chat.message", entity_type="chat", entity_id=conv,
            meta={"channel": "instagram"})
+    await session.commit()
+    return {"ok": True, "command_id": None, "delivered": True}
+
+
+async def _send_whatsapp(session: AsyncSession, principal: Principal, conv: str, data: SendIn) -> dict:
+    """WhatsApp answers go straight to the Cloud API: sent, or an error now."""
+    text = (data.text or "").strip()
+    if not text or data.location:
+        raise ChannelRefused("WhatsApp chats take text only for now", code="instagram_text_only")
+    acc = await channels.account(session, "whatsapp")
+    if not acc.enabled:
+        raise ChannelRefused("WhatsApp integration is off", code="integration_disabled")
+    lead = await session.scalar(select(Lead).where(Lead.external_source == "whatsapp", Lead.external_id == conv))
+    user = await session.get(User, principal.id)
+    try:
+        sent = await whatsapp.send(acc, conv, text)
+    except channels.ChannelError as exc:
+        channels.failed(acc, f"send: {exc}")
+        await session.commit()
+        raise ChannelDown(f"WhatsApp: {exc}") from exc
+    mid = str(sent.get("message_id") or f"{principal.id}:{utcnow().timestamp()}")
+    await channels.store_line(session, conv, "assistant", f"[manager] {text}", key=f"wa:{mid}",
+                              author=user.full_name if user else None)
+    if lead is not None:
+        lead.last_touch_at = utcnow()
+    record(session, actor_id=principal.id, action="chat.message", entity_type="chat", entity_id=conv,
+           meta={"channel": "whatsapp"})
     await session.commit()
     return {"ok": True, "command_id": None, "delivered": True}

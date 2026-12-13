@@ -186,7 +186,7 @@ async def handle(session: AsyncSession, acc: IntegrationAccount, payload: dict) 
     if lead is None and call["direction"] == "in" and cfg.get("create_leads", True):
         phone = "+" + call["client"] if len(call["client"]) > 9 else call["client"]
         lead, created = await channels.intake(
-            session, acc, source="phone", external_source=SOURCE, external_id=call["client"],
+            session, acc, source="call", external_source=SOURCE, external_id=call["client"],
             title=phone, phone=phone, via="OnlinePBX")
     if lead is None:
         return {"lead_id": None}

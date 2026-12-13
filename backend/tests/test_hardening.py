@@ -171,8 +171,9 @@ async def test_every_endpoint_needs_a_login(client):
                 if not refused:
                     leaks.append((m, path, body))
                 continue
-            # webhooks: refused signature, or not switched on (404)
-            if r.status_code not in (401, 403, 503) and not (r.status_code in (400, 404, 422) and "/webhook" in path):
+            # webhooks: refused signature, or not switched on (404); the site form: unknown token (404)
+            hook = "/webhook" in path or path.startswith("/api/v1/integrations/webform/")
+            if r.status_code not in (401, 403, 503) and not (r.status_code in (400, 404, 422) and hook):
                 leaks.append((m, path, r.status_code))
     assert not leaks, leaks
 

@@ -15,6 +15,40 @@ import { PhoneLine } from "../components/phone";
 
 const NOTE_KINDS = ["note", "call", "meeting", "message"] as const;
 
+/** SMS to the lead through Eskiz / OsonSMS. Hidden while SMS is off. */
+function SmsButton({ leadId, phone, onSent }: { leadId: number; phone: string | null; onSent: () => void }) {
+  const { t } = useI18n();
+  const status = useApi<{ enabled: boolean; provider: string | null }>("/integrations/sms/status");
+  const { busy, run } = useAction();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  if (!phone || !status.data?.enabled) return null;
+  // 160 Latin / 70 Cyrillic characters per SMS part
+  const perPart = /[^\x00-\x7F]/.test(text) ? 70 : 160;
+  const parts = Math.max(1, Math.ceil(text.length / perPart));
+  const send = async () => {
+    if (await run(() => api.post("/integrations/sms/send", { lead_id: leadId, text: text.trim() }), t("sms.sent"))) {
+      setOpen(false); setText(""); onSent();
+    }
+  };
+  return (
+    <>
+      <button className="btn sm pbx-call" onClick={() => setOpen(true)}><Icon name="send" size={14} /> {t("sms.send")}</button>
+      {open && (
+        <Modal title={`${t("sms.send")} · ${phone}`} onClose={() => setOpen(false)} footer={<>
+          <button className="btn" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
+          <button className="btn primary" disabled={busy || !text.trim()} onClick={send}>{t("sms.sendNow")}</button>
+        </>}>
+          <textarea className="input" rows={5} maxLength={1000} autoFocus value={text} onChange={(e) => setText(e.target.value)}
+            placeholder={t("sms.placeholder")} />
+          <div className="sms-count">{text.length} · {t("sms.parts", { n: parts })}</div>
+          {status.data.provider === "eskiz" && <p className="muted small">{t("sms.eskizNote")}</p>}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 /** "1:05" from 65 seconds. */
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -137,6 +171,7 @@ export default function LeadDetailPage() {
         p.answered ? (p.talk != null ? mmss(p.talk) : t("pbx.answered")) : t("pbx.missed"),
         p.extension && `${t("pbx.ext")} ${p.extension}`,
       ].filter(Boolean).join(" · ");
+      case "sms": return p.phone;
       case "call_started": return `${t("pbx.ext")} ${p.extension} → +${p.phone}`;
       case "bot": return [t(`botEvent.${p.event}`), p.tier && `${t("bot.tier")} ${p.tier}`, p.manager].filter(Boolean).join(" · ");
       default: return null;
@@ -199,7 +234,7 @@ export default function LeadDetailPage() {
                     {" "}<span className="muted">{describe(e)}</span>
                   </div>
                   <div className="when">{e.actor_id !== null ? userName(e.actor_id) : e.type === "bot" || e.payload.via === "cora_bot" ? "Cora AI" : t("common.system")} · {fmtDateTime(e.created_at)}</div>
-                  {e.type === "note" && <div className="note">{e.payload.text}</div>}
+                  {(e.type === "note" || e.type === "sms") && <div className="note">{e.payload.text}</div>}
                   {e.type === "call" && e.payload.record && <audio className="call-record" controls preload="none" src={e.payload.record} />}
                 </li>
               ))}
@@ -226,7 +261,8 @@ export default function LeadDetailPage() {
             <dl className="kv">
               <dt>{t("lead.company")}</dt><dd>{l.company ?? "—"}</dd>
               <dt>{t("lead.contact")}</dt><dd>{l.contact_name ?? "—"}</dd>
-              <dt>{t("f.phone")}</dt><dd><PhoneLine phone={l.phone} /> <PbxCallButton leadId={l.id} phone={l.phone} onCalled={() => events.reload()} /></dd>
+              <dt>{t("f.phone")}</dt><dd><PhoneLine phone={l.phone} /> <PbxCallButton leadId={l.id} phone={l.phone} onCalled={() => events.reload()} />
+                {can("leads.edit") && <SmsButton leadId={l.id} phone={l.phone} onSent={() => events.reload()} />}</dd>
               <dt>{t("f.region")}</dt><dd>{regionLabel(l.region)}</dd>
               <dt>{t("col.responsible")}</dt><dd>{userName(l.responsible_id)}</dd>
               <dt>{t("common.createdAt")}</dt><dd>{fmtDateTime(l.created_at)}</dd>

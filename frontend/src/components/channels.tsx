@@ -8,11 +8,11 @@ import { useI18n } from "../i18n";
 import { Badge, Icon, Spinner, useAction, useToast } from "./ui";
 
 export type Channel = {
-  provider: "amocrm" | "meta" | "onlinepbx";
+  provider: "amocrm" | "meta" | "onlinepbx" | "whatsapp" | "webform" | "sms";
   enabled: boolean;
   config: Record<string, string | number | boolean | Record<string, string> | null>;
   secrets_set: Record<string, boolean>;
-  webhook_path: string;
+  webhook_path: string | null;
   verify_token: string | null;
   events_count: number;
   last_event_at: string | null;
@@ -20,14 +20,31 @@ export type Channel = {
   last_error_at: string | null;
 };
 
-const REQUIRED: Record<string, string[]> = { meta: ["page_id"], amocrm: ["domain"], onlinepbx: ["domain"] };
+type Fields = { config: string[]; secrets: string[]; toggles: string[]; required: string[] };
+type SmsProvider = "eskiz" | "osonsms";
 
-const FIELDS: Record<Channel["provider"], { config: string[]; secrets: string[]; toggles: string[] }> = {
-  meta: { config: ["page_id", "ig_user_id"], secrets: ["app_secret", "page_token"], toggles: ["dm", "comments", "lead_ads"] },
-  amocrm: { config: ["domain"], secrets: ["access_token"], toggles: [] },
-  onlinepbx: { config: ["domain"], secrets: ["api_key"], toggles: ["create_leads", "missed_tasks"] },
+const FIELDS: Record<Exclude<Channel["provider"], "sms">, Fields> = {
+  meta: { config: ["page_id", "ig_user_id"], secrets: ["app_secret", "page_token"], toggles: ["dm", "comments", "lead_ads"], required: ["page_id"] },
+  amocrm: { config: ["domain"], secrets: ["access_token"], toggles: [], required: ["domain"] },
+  onlinepbx: { config: ["domain"], secrets: ["api_key"], toggles: ["create_leads", "missed_tasks"], required: ["domain"] },
+  whatsapp: { config: ["phone_number_id"], secrets: ["access_token", "app_secret"], toggles: [], required: ["phone_number_id"] },
+  webform: { config: ["redirect_url"], secrets: [], toggles: [], required: [] },
 };
-const ICON: Record<Channel["provider"], string> = { meta: "instagram", amocrm: "funnel", onlinepbx: "phone" };
+// SMS: what to fill in depends on the provider (Eskiz.uz for Uzbekistan, OsonSMS for Tajikistan)
+const SMS_FIELDS: Record<SmsProvider, Fields> = {
+  eskiz: { config: ["email", "sender"], secrets: ["password"], toggles: [], required: ["email"] },
+  osonsms: { config: ["login", "sender"], secrets: ["api_token"], toggles: [], required: ["login", "sender"] },
+};
+// every text setting a card may hold (the SMS card keeps both providers' fields while switching)
+const TEXT_CONFIG: Record<Channel["provider"], string[]> = {
+  meta: ["page_id", "ig_user_id"], amocrm: ["domain"], onlinepbx: ["domain"], whatsapp: ["phone_number_id"],
+  webform: ["redirect_url"], sms: ["provider", "email", "login", "sender"],
+};
+const fieldsFor = (p: Channel["provider"], smsProvider?: string): Fields =>
+  p === "sms" ? SMS_FIELDS[smsProvider === "osonsms" ? "osonsms" : "eskiz"] : FIELDS[p];
+const ICON: Record<Channel["provider"], string> = {
+  meta: "instagram", amocrm: "funnel", onlinepbx: "phone", whatsapp: "chat", webform: "globe", sms: "send",
+};
 const TOGGLE_ICON: Record<string, string> = { dm: "send", comments: "chat", lead_ads: "list", create_leads: "plus", missed_tasks: "repeat" };
 
 function Copy({ value, label }: { value: string; label: string }) {
@@ -47,20 +64,29 @@ function Copy({ value, label }: { value: string; label: string }) {
   );
 }
 
+/** A ready lead form for any website: name, phone, comment; posts straight to Cora. */
+const formSnippet = (url: string) => `<form action="${url}" method="POST">
+  <input name="name" placeholder="Ismingiz" required>
+  <input name="phone" type="tel" placeholder="+998 90 123 45 67" required>
+  <textarea name="message" placeholder="Izoh"></textarea>
+  <input name="_gotcha" style="display:none" tabindex="-1" autocomplete="off">
+  <button type="submit">Yuborish</button>
+</form>`;
+
 /** One outside lead source: keys (write-only), switches, webhook address, health and a connection test. */
 function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => void }) {
   const { t } = useI18n();
   const { users } = useAuth();
   const { busy, run } = useAction();
-  const f = FIELDS[ch.provider];
   const [cfg, setCfg] = useState<Record<string, string>>(() =>
-    Object.fromEntries([...f.config, "responsible_id"].map((k) => [k, ch.config[k] == null ? "" : String(ch.config[k])])));
+    Object.fromEntries([...TEXT_CONFIG[ch.provider], "responsible_id"].map((k) => [k, ch.config[k] == null ? "" : String(ch.config[k])])));
+  const f = fieldsFor(ch.provider, cfg.provider);
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [exts, setExts] = useState<Record<string, string>>(() => ({ ...((ch.config.extensions as Record<string, string>) ?? {}) }));
   const [test, setTest] = useState<{ ok: boolean; error?: string; [k: string]: unknown } | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const toast = useToast();
-  const url = `${API_ORIGIN || window.location.origin}${ch.webhook_path}`;
+  const url = ch.webhook_path ? `${API_ORIGIN || window.location.origin}${ch.webhook_path}` : null;
   const p = ch.provider;
   // the same config key can mean different things per provider (amoCRM vs OnlinePBX domain)
   const fkey = (k: string) => (p === "onlinepbx" && k === "domain" ? "pbx_domain" : k);
@@ -69,6 +95,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
     const body = {
       config: {
         ...cfg, responsible_id: cfg.responsible_id ? Number(cfg.responsible_id) : null,
+        ...(p === "sms" ? { provider: cfg.provider || "eskiz" } : {}),
         ...(p === "onlinepbx" ? { extensions: Object.fromEntries(Object.entries(exts).filter(([, v]) => v.trim())) } : {}),
       },
       secrets: Object.fromEntries(f.secrets.map((k) => [k, keys[k] ?? ""])),
@@ -94,7 +121,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
   // what switching on still lacks, counting what is typed in the form but not saved yet
   const lacking = () => [
     ...f.secrets.filter((k) => !ch.secrets_set[k] && !(keys[k] ?? "").trim()),
-    ...(REQUIRED[p] ?? []).filter((k) => !(cfg[k] ?? "").trim()),
+    ...f.required.filter((k) => !(cfg[k] ?? "").trim()),
   ];
   const switchOn = async (on: boolean) => {
     if (!on) { setMissing([]); return save({ enabled: false }); }
@@ -115,7 +142,7 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
       <div className="ch-head">
         <div className={`integration-icon ch-ico-${p}`}><Icon name={ICON[p]} size={22} /></div>
         <div className="grow">
-          <h2>{t(`ch.${p}.title`)} {p !== "meta" && <span className="ch-optional">{t("ch.optional")}</span>}</h2>
+          <h2>{t(`ch.${p}.title`)} {p === "amocrm" && <span className="ch-optional">{t("ch.optional")}</span>}</h2>
           <div className="muted small">{t(`ch.${p}.sub`)}</div>
         </div>
         <label className="switch" title={ch.enabled ? t("ch.on") : t("ch.off")}>
@@ -135,6 +162,18 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
         <div className="ch-error"><Icon name="alert" size={14} /> <span>{ch.last_error}</span> <small>{fmtDateTime(ch.last_error_at)}</small></div>
       )}
 
+      {p === "sms" && (
+        <div className="ch-seg" role="radiogroup" aria-label={t("ch.f.provider")}>
+          {(["eskiz", "osonsms"] as const).map((v) => (
+            <button key={v} type="button" role="radio" aria-checked={(cfg.provider || "eskiz") === v}
+              className={(cfg.provider || "eskiz") === v ? "on" : ""}
+              onClick={() => { setCfg((s) => ({ ...s, provider: v })); setMissing([]); setTest(null); }}>
+              <b>{t(`ch.sms.${v}`)}</b><small>{t(`ch.sms.${v}.hint`)}</small>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="ch-form">
         {f.config.map((k) => (
           <label key={k} className="field">
@@ -152,13 +191,13 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
               onChange={(e) => { setKeys((s) => ({ ...s, [k]: e.target.value })); setMissing((m) => m.filter((x) => x !== k)); }} />
           </label>
         ))}
-        <label className="field">
+        {p !== "sms" && <label className="field">
           <span className="field-label">{t("bot.leadsTo")}</span>
           <select className="input" value={cfg.responsible_id ?? ""} onChange={(e) => setCfg((s) => ({ ...s, responsible_id: e.target.value }))}>
             <option value="">{t("bot.autoResponsible")}</option>
             {users.filter((u) => u.is_active).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
 
       {p === "onlinepbx" && (
@@ -198,18 +237,19 @@ function ChannelCard({ ch, onChange }: { ch: Channel; onChange: (c: Channel) => 
         {!ch.enabled && typedAll && <button className="btn" disabled={busy} onClick={() => save()}>{t("ch.saveOnly")}</button>}
         <button className="btn" disabled={busy || !ready} onClick={check}><Icon name="spark" size={14} /> {t("ch.test")}</button>
         {test && (test.ok
-          ? <span className="ch-test ok"><Icon name="check" size={14} /> {t("ch.test.ok")} {String(test.account ?? test.page ?? "")}{test.instagram ? ` · @${String(test.instagram)}` : ""}</span>
+          ? <span className="ch-test ok"><Icon name="check" size={14} /> {t("ch.test.ok")} {String(test.account ?? test.page ?? "")}{test.instagram ? ` · @${String(test.instagram)}` : ""}{test.balance != null ? ` · ${t("ch.balance")}: ${String(test.balance)}` : ""}</span>
           : <span className="ch-test bad"><Icon name="alert" size={14} /> {test.error}</span>)}
       </div>
 
       <details className="ch-setup">
         <summary><Icon name="info" size={14} /> {t("ch.setup")}</summary>
-        <Copy value={url} label={t("ch.webhookUrl")} />
+        {url && <Copy value={url} label={t(p === "webform" ? "ch.formUrl" : "ch.webhookUrl")} />}
+        {p === "webform" && url && <Copy value={formSnippet(url)} label={t("ch.formSnippet")} />}
         {ch.verify_token && <Copy value={ch.verify_token} label={t("ch.verifyToken")} />}
         <ol className="steps">
           {[1, 2, 3, 4].map((n) => <li key={n}>{t(`ch.${p}.step${n}`)}</li>)}
         </ol>
-        <button className="btn ghost sm" disabled={busy} onClick={rotate}><Icon name="repeat" size={13} /> {t("ch.rotate")}</button>
+        {url && <button className="btn ghost sm" disabled={busy} onClick={rotate}><Icon name="repeat" size={13} /> {t("ch.rotate")}</button>}
       </details>
     </div>
   );
@@ -224,7 +264,7 @@ export function ChannelCards() {
   const list = useApi<Channel[]>("/integrations/channels");
   const [over, setOver] = useState<Record<string, Channel>>({});
   if (!list.data) return list.loading ? <Spinner /> : null;
-  const order: Channel["provider"][] = ["meta", "amocrm", "onlinepbx"];
+  const order: Channel["provider"][] = ["meta", "whatsapp", "webform", "onlinepbx", "sms", "amocrm"];
   return (
     <>
       {isPrivateHost() && (

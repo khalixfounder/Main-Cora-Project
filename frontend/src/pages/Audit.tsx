@@ -6,7 +6,7 @@ import { Avatar } from "../components/installations";
 import { Icon, Spinner } from "../components/ui";
 import { auditLabel, fmtDateTime } from "../format";
 import { useApi } from "../hooks";
-import { useI18n } from "../i18n";
+import { t as translate, useI18n } from "../i18n";
 import { ExcelButton } from "../components/excel";
 import type { AuditRow, Page } from "../types";
 
@@ -42,6 +42,14 @@ const sinceIso = (days: number) => {
   d.setDate(d.getDate() - (days - 1));
   return d.toISOString();
 };
+
+/** An entity type without its own word reads as itself ("bot_files" -> "bot files"), never as a raw key. */
+function entityName(type: string | null) {
+  if (!type) return "—";
+  const key = `entity.${type}`;
+  const text = translate(key);
+  return text === key ? type.replace(/_/g, " ") : text;
+}
 
 export default function AuditPage() {
   const { t } = useI18n();
@@ -269,8 +277,8 @@ function Entry({ r, open, onToggle, actor }: { r: Row; open: boolean; onToggle: 
             <b>{actor}</b>
             <span className="au-act">{auditLabel(r.action)}</span>
             {r.entity_type && name && (
-              link ? <Link className="au-obj" to={link} onClick={(e) => e.stopPropagation()}>{t(`entity.${r.entity_type}`)} · {name}</Link>
-                : <span className="au-obj">{t(`entity.${r.entity_type}`)} · {name}</span>
+              link ? <Link className="au-obj" to={link} onClick={(e) => e.stopPropagation()}>{entityName(r.entity_type)} · {name}</Link>
+                : <span className="au-obj">{entityName(r.entity_type)} · {name}</span>
             )}
             {risky && <em className="rl-risk"><Icon name="alert" size={10} /> {t("roles.risk")}</em>}
           </div>

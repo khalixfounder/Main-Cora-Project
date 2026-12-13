@@ -30,6 +30,9 @@ PROVIDERS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "amocrm": (("domain", "responsible_id"), ("access_token",)),
     "meta": (("page_id", "ig_user_id", "responsible_id", "dm", "comments", "lead_ads"), ("app_secret", "page_token")),
     "onlinepbx": (("domain", "responsible_id", "extensions", "create_leads", "missed_tasks"), ("api_key",)),
+    "whatsapp": (("phone_number_id", "responsible_id"), ("access_token", "app_secret")),
+    "webform": (("responsible_id", "redirect_url"), ()),
+    "sms": (("provider", "email", "login", "sender", "responsible_id"), ("password", "api_token")),
 }
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 
@@ -211,14 +214,17 @@ def view(acc: IntegrationAccount) -> dict:
     stored = keys(acc)
     path = {"amocrm": f"/api/v1/integrations/amocrm/webhook/{acc.webhook_token}",
             "meta": "/api/v1/integrations/meta/webhook",
-            "onlinepbx": f"/api/v1/integrations/onlinepbx/webhook/{acc.webhook_token}"}[acc.provider]
+            "onlinepbx": f"/api/v1/integrations/onlinepbx/webhook/{acc.webhook_token}",
+            "whatsapp": "/api/v1/integrations/whatsapp/webhook",
+            "webform": f"/api/v1/integrations/webform/{acc.webhook_token}",
+            "sms": None}[acc.provider]
     return {
         "provider": acc.provider,
         "enabled": acc.enabled,
         "config": {k: (acc.config or {}).get(k) for k in fields},
         "secrets_set": {k: bool(stored.get(k)) for k in secret_fields},
         "webhook_path": path,
-        "verify_token": acc.webhook_token if acc.provider in ("meta", "onlinepbx") else None,
+        "verify_token": acc.webhook_token if acc.provider in ("meta", "onlinepbx", "whatsapp") else None,
         "events_count": acc.events_count or 0,
         "last_event_at": acc.last_event_at,
         "last_error": acc.last_error,

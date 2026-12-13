@@ -12,7 +12,7 @@ from app import models  # noqa: F401  (register all tables)
 from app.core import scheduler
 from app.core.config import get_settings
 from app.core.errors import NotFound, install_error_handlers
-from app.core.middleware import RateLimit, SecurityHeaders
+from app.core.middleware import PublicCORS, RateLimit, SecurityHeaders
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import auth_router, roles_router, teams_router, users_router
 from app.modules.auth.security_router import router as security_router
@@ -64,6 +64,7 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "X-Cora-Signature", "X-Confirm-Password"],
         expose_headers=["Content-Disposition", "Retry-After"],
     )
+    app.add_middleware(PublicCORS)
     app.add_middleware(SecurityHeaders)
     install_error_handlers(app)
 

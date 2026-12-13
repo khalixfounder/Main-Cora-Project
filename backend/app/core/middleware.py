@@ -105,3 +105,37 @@ class RateLimit:
             for k in [k for k, v in self.hits.items() if not v or now - v[-1] > 60]:
                 del self.hits[k]
         await self.app(scope, receive, send)
+
+
+# Paths any website may call from the browser (a lead form on the company's own site, Tilda...).
+PUBLIC_CORS_PREFIXES = ("/api/v1/integrations/webform/",)
+PUBLIC_CORS = [
+    (b"access-control-allow-origin", b"*"),
+    (b"access-control-allow-methods", b"POST, OPTIONS"),
+    (b"access-control-allow-headers", b"Content-Type"),
+    (b"access-control-max-age", b"86400"),
+]
+
+
+class PublicCORS:
+    """Open CORS (no cookies, no credentials) for the public form endpoints only; everything else keeps
+    the strict per-origin rules of CORSMiddleware, which sits inside this one."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith(PUBLIC_CORS_PREFIXES):
+            return await self.app(scope, receive, send)
+        if scope["method"] == "OPTIONS":
+            await send({"type": "http.response.start", "status": 204, "headers": PUBLIC_CORS})
+            await send({"type": "http.response.body", "body": b""})
+            return
+
+        async def wrapped(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = [h for h in message.get("headers", []) if not h[0].lower().startswith(b"access-control-")]
+                message["headers"] = headers + PUBLIC_CORS
+            await send(message)
+
+        await self.app(scope, receive, wrapped)

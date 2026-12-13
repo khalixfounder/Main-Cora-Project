@@ -1958,6 +1958,10 @@ button.switch.on span::after { transform: translateX(20px); }
 .tf-card.dirty { border-color: #93c5fd; box-shadow: 0 0 0 3px rgba(29,111,209,.1); }
 .tf-card.new { border-style: dashed; border-color: #93c5fd; }
 .tf-top { display: flex; gap: 12px; align-items: center; }
+.tf-top > .grow { min-width: 0; }
+.tf-top > .switch, .tf-top > label { flex: none; }
+.tf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; }
+.tf-meta .tf-sub, .tf-meta .tf-bonus { margin-top: 0; }
 .tf-months { width: 58px; height: 58px; border-radius: 16px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
   color: #fff; background: linear-gradient(135deg, #1d6fd1, #2ec5f0); box-shadow: 0 8px 16px -8px rgba(29,111,209,.6); line-height: 1; }
 .tf-card.off .tf-months { background: linear-gradient(135deg, #94a3b8, #cbd5e1); box-shadow: none; }
@@ -1966,7 +1970,7 @@ button.switch.on span::after { transform: translateX(20px); }
 .tf-name { width: 100%; border: 0; border-bottom: 1px dashed transparent; background: none; font: inherit; font-weight: 700; font-size: 15px; padding: 2px 0; color: var(--text); }
 .tf-name:hover, .tf-name:focus { border-bottom-color: var(--border); outline: none; }
 .tf-bonus { display: inline-block; margin-top: 3px; font-size: 12px; font-weight: 600; color: #b45309; background: #fff7e6; padding: 2px 8px; border-radius: 999px; }
-.tf-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+.tf-sub { display: inline-block; font-size: 12px; color: var(--muted); margin-top: 3px; }
 .tf-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tf-steps label small { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
 .tf-prices { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--surface-2, #f6f8fb); }
@@ -2072,3 +2076,14 @@ button.switch.on span::after { transform: translateX(20px); }
 .pbx-call { margin-top: 6px; color: #0f766e; border-color: #99e2cf; background: #effcf7; }
 .pbx-call:hover { background: #dcf7ee; }
 .call-record { display: block; width: 100%; max-width: 320px; height: 34px; margin-top: 6px; }
+
+/* SMS provider choice and the ready-to-paste website form */
+.ch-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ch-seg button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: #fff; font: inherit; cursor: pointer; color: var(--text); }
+.ch-seg button small { color: var(--muted); font-size: 11.5px; }
+.ch-seg button.on { border-color: #93c5fd; background: #f3f8ff; box-shadow: 0 0 0 3px rgba(29, 111, 209, .1); }
+.copy-field code { white-space: pre-wrap; }
+.ch-ico-whatsapp { background: linear-gradient(135deg, #25d366, #128c7e); box-shadow: 0 8px 20px rgba(18, 140, 126, 0.25); }
+.ch-ico-webform { background: linear-gradient(135deg, #8b5cf6, #4f46e5); }
+.ch-ico-sms { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+.sms-count { text-align: right; font-size: 12px; color: var(--muted); margin-top: 4px; }

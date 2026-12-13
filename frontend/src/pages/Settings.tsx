@@ -62,11 +62,13 @@ function TariffCard({ r, currencies, dirty, busy, onEdit, onSave, onDelete }: {
         <div className="tf-months"><b>{r.months}</b><span>{t("common.monthsShort")}</span></div>
         <div className="grow">
           <input className="tf-name" value={r.name} onChange={(e) => onEdit({ name: e.target.value })} aria-label={t("common.name")} />
-          {(r.bonus_months ?? 0) > 0
-            ? <span className="tf-bonus">🎁 +{r.bonus_months} {t("pay.bonus")} · {t("set.bonusTotal", { n: total })}</span>
-            : <span className="tf-sub">{r.is_active ? t("team.active") : t("set.off")}</span>}
+          <div className="tf-meta">
+            {(r.bonus_months ?? 0) > 0
+              ? <span className="tf-bonus">🎁 +{r.bonus_months} {t("pay.bonus")} · {t("set.bonusTotal", { n: total })}</span>
+              : <span className="tf-sub">{r.is_active ? t("team.active") : t("set.off")}</span>}
+            <span className="tf-users"><Icon name="users" size={12} /> {t("st.forUsers", { n: settings?.users_included ?? 3 })}</span>
+          </div>
         </div>
-        <span className="tf-users"><Icon name="users" size={12} /> {t("st.forUsers", { n: settings?.users_included ?? 3 })}</span>
         <Switch on={r.is_active} onChange={(v) => onEdit({ is_active: v })} label={t("col.status")} />
       </div>
       <div className="tf-steps">

@@ -6,22 +6,22 @@ import re
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import get_session
+from app.core.db import get_session, utcnow
 from app.core.deps import Principal, get_principal, require
 from app.core.errors import AppError, AuthError, NotFound
 from app.modules.audit.service import record
 from app.modules.customers.service import ensure_user
 from app.modules.crm.service import add_event, get_lead_scoped
-from app.modules.integrations import amocrm, channels, meta, onlinepbx
+from app.modules.integrations import amocrm, channels, meta, onlinepbx, sms, webform, whatsapp
 from app.modules.integrations.channels import PROVIDERS, ChannelError
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 MAX_BODY = 512 * 1024
-Provider = Literal["amocrm", "meta", "onlinepbx"]
+Provider = Literal["amocrm", "meta", "onlinepbx", "whatsapp", "webform", "sms"]
 DIGITS = re.compile(r"^\d{1,32}$")
 
 
@@ -71,7 +71,25 @@ async def _clean_config(session: AsyncSession, provider: str, current: dict, cha
             out[key] = exts
         elif key == "responsible_id":
             out[key] = (await ensure_user(session, int(value))).id
-        elif key in ("page_id", "ig_user_id"):
+        elif key == "provider":
+            if value not in sms.PROVIDERS:
+                raise BadConfig("Unknown SMS provider", details={"field": key})
+            out[key] = value
+        elif key == "email":
+            if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", str(value).strip()):
+                raise BadConfig("Not an email address", details={"field": key})
+            out[key] = str(value).strip()[:254]
+        elif key in ("login", "sender"):
+            text = str(value).strip()
+            if not re.match(r"^[\w.\- ]{1,32}$", text):
+                raise BadConfig("Letters, digits, dot, dash; up to 32", details={"field": key})
+            out[key] = text
+        elif key == "redirect_url":
+            url = str(value).strip()
+            if not re.match(r"^https?://[^\s]{3,300}$", url):
+                raise BadConfig("Must be a web address (https://...)", details={"field": key})
+            out[key] = url
+        elif key in ("page_id", "ig_user_id", "phone_number_id"):
             if not DIGITS.match(str(value).strip()):
                 raise BadConfig("Must be a numeric id", details={"field": key})
             out[key] = str(value).strip()
@@ -82,7 +100,15 @@ async def _clean_config(session: AsyncSession, provider: str, current: dict, cha
     return out
 
 
-REQUIRED_CONFIG = {"meta": ("page_id",), "amocrm": ("domain",), "onlinepbx": ("domain",)}
+REQUIRED_CONFIG = {"meta": ("page_id",), "amocrm": ("domain",), "onlinepbx": ("domain",),
+                   "whatsapp": ("phone_number_id",), "webform": ()}
+
+
+def required(acc) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(config, secrets) that must be filled in before switching on."""
+    if acc.provider == "sms":
+        return sms.REQUIRED[sms.provider(acc)]
+    return REQUIRED_CONFIG[acc.provider], PROVIDERS[acc.provider][1]
 
 
 @router.get("/channels")
@@ -117,8 +143,9 @@ async def save_channel(provider: Provider, data: ChannelIn, principal: Principal
     if acc.enabled:
         # switching on (or keeping on) needs every key and the required ids; say which are missing
         have = channels.view(acc)["secrets_set"]
-        missing = [k for k in secret_fields if not have.get(k)]
-        missing += [k for k in REQUIRED_CONFIG[provider] if not (acc.config or {}).get(k)]
+        need_config, need_secrets = required(acc)
+        missing = [k for k in need_secrets if not have.get(k)]
+        missing += [k for k in need_config if not (acc.config or {}).get(k)]
         if missing:
             raise BadConfig("Fill in the keys before switching on", code="missing_keys", details={"fields": missing})
     acc.updated_by_id = principal.id
@@ -144,7 +171,10 @@ async def test_channel(provider: Provider, _: Principal = Depends(require("setti
                        session: AsyncSession = Depends(get_session)) -> dict:
     acc = await channels.account(session, provider, lock=True)
     try:
-        checker = {"amocrm": amocrm.check, "meta": meta.check, "onlinepbx": onlinepbx.check}[provider]
+        if provider == "webform":
+            return {"ok": True, "account": "webform"}
+        checker = {"amocrm": amocrm.check, "meta": meta.check, "onlinepbx": onlinepbx.check,
+                   "whatsapp": whatsapp.check, "sms": sms.check}[provider]
         result = await checker(acc)
         acc.last_error = None
     except ChannelError as exc:
@@ -290,3 +320,105 @@ async def onlinepbx_webhook(token: str, request: Request, session: AsyncSession 
     channels.seen_event(acc)
     await session.commit()
     return {"ok": True, **result}
+
+
+# ------------------------------------------------------------------ WhatsApp
+@router.get("/whatsapp/webhook", response_class=PlainTextResponse)
+async def whatsapp_verify(mode: str = Query("", alias="hub.mode"), token: str = Query("", alias="hub.verify_token"),
+                          challenge: str = Query("", alias="hub.challenge", max_length=200),
+                          session: AsyncSession = Depends(get_session)) -> str:
+    acc = await channels.account(session, "whatsapp")
+    await session.commit()
+    if mode != "subscribe" or not token or not hmac.compare_digest(token.encode(), acc.webhook_token.encode()):
+        raise AuthError("Verification failed", code="invalid_token")
+    return challenge
+
+
+@router.post("/whatsapp/webhook")
+async def whatsapp_webhook(request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+    acc = await channels.account(session, "whatsapp", lock=True)
+    body = await _body(request)
+    if not acc.enabled:
+        raise NotFound("Not found", code="not_found")
+    if not meta.valid_signature(channels.keys(acc).get("app_secret"), body, request.headers.get("X-Hub-Signature-256")):
+        raise AuthError("Bad signature", code="invalid_signature")
+    try:
+        payload = json.loads(body)
+    except ValueError as exc:
+        raise AppError("Body is not JSON", code="bad_request") from exc
+    if not isinstance(payload, dict):
+        raise AppError("Body must be an object", code="bad_request")
+    try:
+        result = await whatsapp.handle(session, acc, payload)
+    except ChannelError as exc:  # 200 anyway: Meta would retry the same broken event for hours
+        channels.failed(acc, str(exc))
+        result = {"created": []}
+    channels.seen_event(acc)
+    await session.commit()
+    return {"ok": True, **result}
+
+
+# ------------------------------------------------------------------ website form (public, open CORS)
+@router.post("/webform/{token}")
+async def webform_submit(token: str, request: Request, session: AsyncSession = Depends(get_session)):
+    acc = await channels.account(session, "webform", lock=True)
+    if not acc.enabled or not hmac.compare_digest(token.encode(), acc.webhook_token.encode()):
+        raise NotFound("Not found", code="not_found")
+    body = await _body(request)
+    is_json = "json" in (request.headers.get("content-type") or "")
+    if is_json:
+        try:
+            payload = json.loads(body or b"{}")
+        except ValueError as exc:
+            raise AppError("Body is not JSON", code="bad_request") from exc
+    else:
+        payload = dict((await request.form()).items())
+    if not isinstance(payload, dict):
+        raise AppError("Body must be an object", code="bad_request")
+    result = await webform.handle(session, acc, payload)
+    if result.get("error"):
+        await session.rollback()
+        raise BadConfig("Phone or email is required", code="phone_or_email_required")
+    channels.seen_event(acc)
+    await session.commit()
+    redirect = (acc.config or {}).get("redirect_url")
+    if redirect and not is_json:  # a plain HTML form: send the visitor to the thank-you page
+        return RedirectResponse(redirect, status_code=303)
+    return {"ok": True, **result}
+
+
+# ------------------------------------------------------------------ SMS
+class SmsIn(BaseModel):
+    lead_id: int
+    text: str = Field(min_length=1, max_length=1000)
+
+
+@router.get("/sms/status")
+async def sms_status(_: Principal = Depends(get_principal), session: AsyncSession = Depends(get_session)) -> dict:
+    acc = await channels.account(session, "sms")
+    await session.commit()
+    return {"enabled": acc.enabled, "provider": sms.provider(acc) if acc.enabled else None}
+
+
+@router.post("/sms/send")
+async def sms_send(data: SmsIn, principal: Principal = Depends(require("leads.edit")),
+                   session: AsyncSession = Depends(get_session)) -> dict:
+    lead = await get_lead_scoped(session, principal, data.lead_id, "leads.edit", lock=True)
+    acc = await channels.account(session, "sms")
+    if not acc.enabled:
+        raise CallUnavailable("SMS is off", code="sms_off")
+    if len(sms.digits(lead.phone)) < 9:
+        raise CallUnavailable("The lead has no phone number", code="no_phone")
+    text = data.text.strip()
+    try:
+        sent = await sms.send(acc, lead.phone, text)
+    except ChannelError as exc:
+        channels.failed(acc, str(exc))
+        await session.commit()
+        raise CallUnavailable(str(exc), code="sms_failed", details={"message": str(exc)}) from exc
+    add_event(session, lead, "sms", principal.id, text=text, phone=lead.phone, provider=sent["provider"], id=sent["id"])
+    lead.last_touch_at = utcnow()
+    record(session, actor_id=principal.id, action="lead.sms", entity_type="lead", entity_id=str(lead.id),
+           meta={"provider": sent["provider"], "length": len(text)})
+    await session.commit()
+    return {"ok": True, **sent}

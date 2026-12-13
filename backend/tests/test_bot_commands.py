@@ -90,3 +90,4 @@ async def test_rating_reaches_the_ticket_and_the_owner(client, admin):
     notes = (await client.get("/notifications", headers=headers)).json()["items"]
     rated = [n for n in notes if n["type"] == "support.rated"]
     assert rated and rated[0]["title"].endswith("⭐⭐") and rated[0]["entity_type"] == "support"
+    
