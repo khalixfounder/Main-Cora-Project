@@ -10,14 +10,21 @@ APP_DIR="${APP_DIR:-/opt/cora}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/health}"
 
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
+
 cd "$APP_DIR"
+
+if [ ! -f .env ]; then
+  echo "==> Missing $APP_DIR/.env (production secrets are created on the server)" >&2
+  exit 1
+fi
 
 echo "==> Fetching origin/${DEPLOY_BRANCH}"
 git fetch --prune origin "$DEPLOY_BRANCH"
 git reset --hard "origin/${DEPLOY_BRANCH}"
 
-echo "==> Building and starting containers"
-docker compose up -d --build --remove-orphans
+echo "==> Building and starting containers (${COMPOSE_FILE})"
+docker compose -f "$COMPOSE_FILE" up -d --build --remove-orphans
 
 echo "==> Waiting for health check"
 for attempt in $(seq 1 30); do
@@ -29,5 +36,5 @@ for attempt in $(seq 1 30); do
 done
 
 echo "==> Health check failed after deploy" >&2
-docker compose ps >&2
+docker compose -f "$COMPOSE_FILE" ps >&2
 exit 1

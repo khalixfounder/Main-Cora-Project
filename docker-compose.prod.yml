@@ -1,0 +1,53 @@
+# Production stack for the VPS. Local development keeps using docker-compose.yml.
+# Run from the repository root on the server:
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Secrets and settings come from .env on the server (never committed). Required keys:
+#   POSTGRES_PASSWORD   database password (URL-safe: letters, digits, - _ . ~)
+#   JWT_SECRET          at least 32 random characters
+#   SUPERADMIN_*        first admin, created by bootstrap if missing
+#   CORS_ORIGINS        e.g. ["https://your-frontend-domain"]
+# Optional: APP_PORT (host port for the API, default 8000).
+
+name: cora-hub-prod
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: cora
+    # No host port: the database is reachable only from the app container.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cora -d cora"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    # Root Dockerfile: built web app + API in one image. It runs migrations and
+    # bootstrap, then serves uvicorn without --reload.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://cora:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cora
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - botfiles:/app/data
+
+volumes:
+  pgdata:
+  botfiles:
