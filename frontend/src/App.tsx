@@ -55,8 +55,8 @@ export default function App() {
   if (me.security_warning === "link_telegram") return <TelegramGate />;
   return (
     <>
-    <PasswordGate />
-    <DialogHost />
+    {/* above every page modal: a save can ask for the password or a confirm while its form is still open */}
+    <div className="top-layer"><PasswordGate /><DialogHost /></div>
     <ApprovalNotice />
     <Routes>
       <Route element={<Layout />}>
