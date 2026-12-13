@@ -120,3 +120,22 @@ async def test_profit_share_on_top_of_salary(client, admin):
     upd = await client.patch(f"/hr/employees/{boss['id']}", json={"profit_percent": "12.5"}, headers=h)
     assert upd.json()["profit_percent"] == "12.50"
     assert (await client.patch(f"/hr/employees/{boss['id']}", json={"profit_percent": "101"}, headers=h)).status_code == 422
+
+
+async def test_month_entries_list_and_remove_a_wrong_one(client, admin):
+    _, h = admin
+    e = (await client.post("/hr/employees", json={"full_name": "Xato Yozuv", "salary": "2000", "currency": "USD"}, headers=h)).json()
+    for kind in ("advance", "salary"):
+        r = await client.post(f"/hr/employees/{e['id']}/entries",
+                              json={"kind": kind, "period": "2026-11", "amount": "2000", "paid_on": "2026-11-20"}, headers=h)
+        assert r.status_code == 201, r.text
+    row = next(r for r in (await client.get("/hr/payroll?period=2026-11", headers=h)).json()["rows"] if r["employee_id"] == e["id"])
+    assert row["due"] == "-2000.00"  # paid twice: overpaid
+    lst = (await client.get("/hr/entries?period=2026-11&currency=USD", headers=h)).json()
+    mine = [x for x in lst if x["employee_id"] == e["id"]]
+    assert {x["kind"] for x in mine} == {"advance", "salary"} and mine[0]["full_name"] == "Xato Yozuv"
+    assert all(x["currency"] == "TJS" for x in (await client.get("/hr/entries?period=2026-11&currency=TJS", headers=h)).json())
+    wrong = next(x for x in mine if x["kind"] == "salary")
+    assert (await client.delete(f"/hr/entries/{wrong['id']}", headers=h)).status_code == 204
+    row = next(r for r in (await client.get("/hr/payroll?period=2026-11", headers=h)).json()["rows"] if r["employee_id"] == e["id"])
+    assert row["due"] == "0.00"

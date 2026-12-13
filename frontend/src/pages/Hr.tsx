@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { MoneyInput } from "../components/money";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { confirmDialog } from "../components/dialogs";
 import { useAuth } from "../auth";
 import { Avatar, CurrencySwitch } from "../components/installations";
 import { AccountSelect } from "../components/paycard";
@@ -330,6 +331,52 @@ function useTenure() {
   };
 }
 
+/** Everything written for a month in one currency: open it from the payroll card, remove a wrong line. */
+function MonthEntries({ period, currency, manage, onClose, onChanged }: {
+  period: string; currency: string; manage: boolean; onClose: () => void; onChanged: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const toast = useToast();
+  const list = useApi<(Entry & { full_name: string })[]>("/hr/entries", { period, currency });
+  const drop = async (x: Entry & { full_name: string }) => {
+    const ok = await confirmDialog(t("hr.entryDeleteAsk", { kind: t(`hr.kind.${x.kind}`), amount: fmtMoney(x.amount, x.currency), name: x.full_name }),
+      { danger: true, ok: t("common.delete") });
+    if (!ok) return;
+    try {
+      await api.del(`/hr/entries/${x.id}`);
+      toast(t("common.deleted"));
+      list.reload();
+      onChanged();
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  return (
+    <Modal wide title={`${t("hr.monthEntries")} · ${monthLabel(period, lang, "long")} · ${currency}`} onClose={onClose}>
+      {!list.data ? <Spinner /> : list.data.length === 0 ? <Empty>{t("hr.noEntries")}</Empty> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>{t("exp.date")}</th><th>{t("hr.employee")}</th><th>{t("hr.entryKind")}</th><th className="right">{t("exp.amount")}</th><th /></tr></thead>
+          <tbody>
+            {list.data.map((x) => (
+              <tr key={x.id}>
+                <td className="nowrap">{fmtDate(x.paid_on)}</td>
+                <td>{x.full_name}</td>
+                <td><span className={`hr-kind k-${x.kind}`}>{t(`hr.kind.${x.kind}`)}</span>{x.note && <div className="small muted">{x.note}</div>}</td>
+                <td className="right nowrap"><b>{x.kind === "deduction" ? "−" : ""}{fmtMoney(x.amount, x.currency)}</b></td>
+                <td className="right">{manage && (
+                  <button className="icon-btn del" aria-label={t("common.delete")} title={t("common.delete")} onClick={() => drop(x)}>
+                    <Icon name="trash" size={15} />
+                  </button>
+                )}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+    </Modal>
+  );
+}
+
 function PayrollTab({ open }: { open: (id: number) => void }) {
   const { t } = useI18n();
   const { can } = useAuth();
@@ -340,6 +387,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
   const [entry, setEntry] = useState<{ row: SheetRow; kind: string } | null>(null);
   const [payAll, setPayAll] = useState(false);
   const [payFrom, setPayFrom] = useState("");
+  const [detail, setDetail] = useState<string | null>(null);
   const manage = can("hr.manage");
   const rows = sheet.data?.rows ?? [];
   const owed = rows.filter((r) => Number(r.due) > 0);
@@ -353,6 +401,7 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
   };
   return (
     <>
+      {detail && <MonthEntries period={period} currency={detail} manage={manage} onClose={() => setDetail(null)} onChanged={sheet.reload} />}
       <div className="hr-toolbar">
         <input className="input sm" type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} style={{ width: 180 }} />
         <span className="muted small grow">{t("hr.payrollHint")}</span>
@@ -367,11 +416,13 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
             const given = Number(x.advance) + Number(x.paid);
             const share = payable > 0 ? Math.min(1, given / payable) : 0;
             return (
-              <div key={cur} className="card hr-sum">
+              <div key={cur} className="card hr-sum clickable" role="button" tabIndex={0} title={t("hr.monthEntriesOpen")}
+                onClick={() => setDetail(cur)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setDetail(cur)}>
                 <div className="hr-sum-top">
                   <div>
-                    <div className="hr-sum-label">{t("hr.toPay")} · {cur}</div>
-                    <div className="hr-sum-value">{fmtMoney(x.due, cur)}</div>
+                    <div className="hr-sum-label">{Number(x.due) < 0 ? t("hr.overpaid") : t("hr.toPay")} · {cur}</div>
+                    <div className={`hr-sum-value${Number(x.due) < 0 ? " neg" : ""}`}>{fmtMoney(Math.abs(Number(x.due)), cur)}</div>
+                    {Number(x.due) < 0 && <div className="small neg">{t("hr.overpaid")}</div>}
                   </div>
                   <div className="hr-ring" style={{ ["--p" as string]: `${Math.round(share * 100)}` }}><span>{Math.round(share * 100)}%</span></div>
                 </div>
@@ -417,7 +468,9 @@ function PayrollTab({ open }: { open: (id: number) => void }) {
                     <td className="right nowrap">{Number(r.advance) ? fmtMoney(r.advance, r.currency) : "—"}</td>
                     <td className="right nowrap hide-md">{Number(r.paid) ? fmtMoney(r.paid, r.currency) : "—"}</td>
                     <td className="right nowrap hr-due-cell">
-                      {due > 0 ? <b>{fmtMoney(r.due, r.currency)}</b> : <span className="hr-done"><Icon name="check" size={14} /> {t("hr.settled")}</span>}
+                      {due > 0 ? <b>{fmtMoney(r.due, r.currency)}</b> : due < 0
+                        ? <button className="hr-over" title={t("hr.monthEntriesOpen")} onClick={() => setDetail(r.currency)}>{t("hr.overpaid")}: <b>{fmtMoney(-due, r.currency)}</b></button>
+                        : <span className="hr-done"><Icon name="check" size={14} /> {t("hr.settled")}</span>}
                       <Progress share={s.share} tone={s.share >= 1 ? "ok" : undefined} />
                     </td>
                     <td className="right nowrap">

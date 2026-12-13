@@ -393,6 +393,18 @@ async def payroll(period: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
             "totals": {c: {k: f"{v:.2f}" for k, v in t.items()} for c, t in sorted(totals.items())}}
 
 
+@router.get("/entries")
+async def list_entries(period: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), currency: str | None = None,
+                       _: Principal = Depends(require("hr.view")), session: AsyncSession = Depends(get_session)) -> list[dict]:
+    """Every advance, bonus, fine and payout of a month (the payroll card opens this), newest first."""
+    stmt = select(PayrollEntry, Employee.full_name).join(Employee, Employee.id == PayrollEntry.employee_id) \
+        .where(PayrollEntry.period == period)
+    if currency:
+        stmt = stmt.where(PayrollEntry.currency == currency)
+    rows = (await session.execute(stmt.order_by(PayrollEntry.paid_on.desc(), PayrollEntry.id.desc()))).all()
+    return [{**_entry_out(x), "full_name": name} for x, name in rows]
+
+
 @router.post("/payroll/pay", status_code=201)
 async def pay_salary(data: PayIn, principal: Principal = Depends(require("hr.manage")),
                      session: AsyncSession = Depends(get_session),

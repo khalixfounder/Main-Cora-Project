@@ -2090,3 +2090,11 @@ button.switch.on span::after { transform: translateX(20px); }
 
 /* password and confirm dialogs open over the page's own modal (same .overlay, later in the DOM otherwise wins) */
 .top-layer > .overlay { z-index: 300; }
+
+/* payroll card opens the month's entries; overpaid is a warning, not "settled" */
+.hr-sum.clickable { cursor: pointer; transition: box-shadow .15s, transform .15s; }
+.hr-sum.clickable:hover { box-shadow: 0 10px 28px rgba(12, 31, 61, 0.12); transform: translateY(-1px); }
+.hr-sum.clickable:focus-visible { outline: 2px solid var(--primary, #2f6fde); outline-offset: 2px; }
+.hr-sum-value.neg, .small.neg { color: #d64545; }
+.hr-over { background: #fdecec; color: #b83232; border: 0; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.hr-over:hover { background: #fadcdc; }
